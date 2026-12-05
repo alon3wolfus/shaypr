@@ -145,6 +145,17 @@ mod imp {
                 }
             ));
             appwindow.add_action(&relocate);
+            let calibrate = gio::SimpleAction::new("calibrate-touch", None);
+            calibrate.connect_activate(clone!(
+                #[weak]
+                appwindow,
+                move |_, _| {
+                    if let Some(settings) = appwindow.app().app_settings() {
+                        super::touchsetup::present(&appwindow, settings);
+                    }
+                }
+            ));
+            appwindow.add_action(&calibrate);
             let rotate_page = gio::SimpleAction::new("rotate-page", None);
             rotate_page.connect_activate(clone!(
                 #[weak]

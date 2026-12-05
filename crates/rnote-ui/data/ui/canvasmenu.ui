@@ -46,6 +46,10 @@
             <attribute name="action">win.allow-multitouch</attribute>
           </item>
           <item>
+            <attribute name="label" translatable="yes">_Calibrate Touch Writing…</attribute>
+            <attribute name="action">win.calibrate-touch</attribute>
+          </item>
+          <item>
             <attribute name="label" translatable="yes">_Move Writing Area with Next Touch</attribute>
             <attribute name="action">win.relocate-writing-region</attribute>
           </item>

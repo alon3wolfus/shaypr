@@ -9,6 +9,7 @@ struct Sample {
     contacts: HashMap<usize, graphene::Point>,
     tip: Option<usize>,
     nearest: Option<(f32, f32)>,
+    ink: Vec<graphene::Point>,
 }
 
 pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
@@ -22,14 +23,21 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
         .content_width(320)
         .content_height(132)
         .build();
-    pad.set_draw_func(|_, context, width, height| {
+    let sample = Rc::new(RefCell::new(Sample::default()));
+    let preview = sample.clone();
+    pad.set_draw_func(move |_, context, width, height| {
         context.set_source_rgba(0.25, 0.46, 0.85, 0.24);
         context.rectangle(12.0, f64::from(height) * 0.3, f64::from(width) - 24.0, f64::from(height) * 0.4);
+        let _ = context.fill();
+        context.set_source_rgba(0.16, 0.39, 0.8, 0.95);
+        for point in &preview.borrow().ink {
+            context.new_sub_path();
+            context.arc(f64::from(point.x()), f64::from(point.y()), 2.0, 0.0, std::f64::consts::TAU);
+        }
         let _ = context.fill();
     });
     dialog.set_extra_child(Some(&pad));
 
-    let sample = Rc::new(RefCell::new(Sample::default()));
     let controller = gtk4::EventControllerLegacy::new();
     controller.connect_event(clone!(
         #[weak]
@@ -64,6 +72,10 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
                     && point.y() >= height * 0.3 && point.y() <= height * 0.7
                 {
                     state.tip = Some(id);
+                }
+                if state.tip == Some(id) {
+                    state.ink.push(point);
+                    pad.queue_draw();
                 }
                 state.contacts.insert(id, point);
                 if let Some(tip_id) = state.tip
