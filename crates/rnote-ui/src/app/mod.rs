@@ -1,5 +1,6 @@
 // Modules
 mod appactions;
+mod touchsetup;
 
 // Imports
 use crate::{
@@ -13,8 +14,7 @@ use crate::{
     strokewidthpicker::StrokeWidthPreviewStyle, workspacebrowser::RnFileRow,
     workspacebrowser::RnWorkspacesBar, workspacebrowser::workspacesbar::RnWorkspaceRow,
 };
-use adw::{prelude::{AdwDialogExt, AlertDialogExt}, subclass::prelude::AdwApplicationImpl};
-use gettextrs::gettext;
+use adw::subclass::prelude::AdwApplicationImpl;
 use gtk4::{WindowGroup, gio, glib, glib::clone, prelude::*, subclass::prelude::*};
 
 mod imp {
@@ -134,6 +134,42 @@ mod imp {
         pub(crate) fn new_appwindow_init_show(&self, input_file: Option<gio::File>) {
             let appwindow = RnAppWindow::new(self.obj().upcast_ref::<gtk4::Application>());
             appwindow.init();
+            let relocate = gio::SimpleAction::new("relocate-writing-region", None);
+            relocate.connect_activate(clone!(
+                #[weak]
+                appwindow,
+                move |_, _| {
+                    if let Some(canvas) = appwindow.active_tab_canvas() {
+                        canvas.relocate_writing_region();
+                    }
+                }
+            ));
+            appwindow.add_action(&relocate);
+            let rotate_page = gio::SimpleAction::new("rotate-page", None);
+            rotate_page.connect_activate(clone!(
+                #[weak]
+                appwindow,
+                move |_, _| {
+                    let Some(canvas) = appwindow.active_tab_canvas() else {
+                        return;
+                    };
+                    let mut engine = canvas.engine_mut();
+                    let format = &mut engine.document.config.format;
+                    let (width, height) = (format.width(), format.height());
+                    if width == height {
+                        return;
+                    }
+                    format.set_width(height);
+                    format.set_height(width);
+                    let mut flags = engine.doc_resize_to_fit_content();
+                    flags.store_modified = true;
+                    flags.redraw = true;
+                    drop(engine);
+                    appwindow.handle_widget_flags(flags, &canvas);
+                    appwindow.refresh_ui();
+                }
+            ));
+            appwindow.add_action(&rotate_page);
             // create a window group for each app window
             // to make modals only impact the current app
             // window.
@@ -146,25 +182,7 @@ mod imp {
             if let Some(settings) = self.obj().app_settings()
                 && !settings.boolean("toolbar-setup-complete")
             {
-                let dialog = adw::AlertDialog::new(
-                    Some(&gettext("Choose your drawing toolbar")),
-                    Some(&gettext("Simple shows pen, highlighter, eraser, and size. Advanced shows all drawing tools. You can switch anytime.")),
-                );
-                dialog.add_response("simple", &gettext("Simple"));
-                dialog.add_response("advanced", &gettext("Advanced"));
-                dialog.set_default_response(Some("simple"));
-                dialog.set_close_response("simple");
-                dialog.connect_response(None, clone!(
-                    #[weak]
-                    appwindow,
-                    move |_, response| {
-                        appwindow.set_advanced_toolbar(response == "advanced");
-                        if let Err(error) = settings.set_boolean("toolbar-setup-complete", true) {
-                            tracing::warn!(?error, "Failed to save toolbar setup");
-                        }
-                    }
-                ));
-                dialog.present(Some(&appwindow));
+                super::touchsetup::present(&appwindow, settings);
             }
 
             // Loading in input file in the first tab, if Some

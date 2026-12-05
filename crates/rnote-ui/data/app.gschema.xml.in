@@ -153,6 +153,14 @@
       <default>false</default>
       <summary>Allow multiple simultaneous drawing contacts</summary>
     </key>
+    <key name="writing-region-width" type="d">
+      <default>0.0</default>
+      <summary>Calibrated writing region width in logical pixels</summary>
+    </key>
+    <key name="writing-region-height" type="d">
+      <default>0.0</default>
+      <summary>Calibrated writing region height in logical pixels</summary>
+    </key>
     <key name="toolbar-setup-complete" type="b">
       <default>false</default>
       <summary>Whether the initial toolbar choice has been made</summary>

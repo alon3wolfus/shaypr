@@ -37,6 +37,7 @@ run_command(
 
 rnote_ui_sources = files(
     'app/appactions.rs',
+    'app/touchsetup.rs',
     'app/mod.rs',
     'appmenu.rs',
     'appwindow/actions.rs',

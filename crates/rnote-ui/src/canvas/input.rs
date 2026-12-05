@@ -312,6 +312,10 @@ fn touch_phase(event_type: gdk::EventType) -> Option<TouchPhase> {
 }
 
 impl RnCanvas {
+    pub(crate) fn relocate_writing_region(&self) {
+        self.imp().relocate_writing_region.set(true);
+    }
+
     pub(crate) fn touch_controller(&self) -> EventControllerLegacy {
         let controller = EventControllerLegacy::builder()
             .name("canvas-touch-capture")
@@ -341,9 +345,17 @@ impl RnCanvas {
                 };
                 let sequence = event.event_sequence().as_ptr() as usize;
                 let position = event.position();
-                let inside = phase == TouchPhase::Begin
-                    && position
-                        .and_then(|(x, y)| touch_canvas_position(&canvas, event, x, y))
+                let canvas_point = position
+                    .and_then(|(x, y)| touch_canvas_position(&canvas, event, x, y));
+                let relocate = phase == TouchPhase::Begin
+                    && mode == TouchMode::Single
+                    && canvas_point.is_some_and(|point| canvas.visible_touch_bounds().contains_point(&point))
+                    && canvas.imp().relocate_writing_region.replace(false);
+                if relocate {
+                    canvas.imp().writing_anchor.set(canvas_point);
+                }
+                let inside = !relocate && phase == TouchPhase::Begin
+                    && canvas_point
                         .is_some_and(|point| {
                             if mode == TouchMode::Single {
                                 canvas.writing_region().contains_point(&point)
@@ -355,6 +367,13 @@ impl RnCanvas {
                     sequence, phase, requested, inside,
                 );
 
+                if route == TouchRoute::Ink(TouchMode::Single)
+                    && matches!(phase, TouchPhase::Begin | TouchPhase::Update)
+                    && let Some(point) = canvas_point
+                {
+                    canvas.imp().writing_anchor.set(Some(point));
+                    canvas.queue_draw();
+                }
                 trace!(sequence, ?phase, ?position, ?route, emulated, "Canvas touch");
                 match route {
                     TouchRoute::Native => return glib::Propagation::Proceed,
@@ -401,11 +420,25 @@ impl RnCanvas {
 
     pub(super) fn writing_region(&self) -> graphene::Rect {
         let bounds = self.visible_touch_bounds();
-        let width = (bounds.width() * 0.8).min(480.0);
-        let height = (bounds.height() * 0.5).min(180.0);
+        let profile = self.root().and_downcast::<RnAppWindow>()
+            .and_then(|window| window.app().app_settings())
+            .map(|settings| (
+                settings.double("writing-region-width") as f32,
+                settings.double("writing-region-height") as f32,
+            ));
+        let (width, height) = profile
+            .filter(|(width, height)| *width > 0.0 && *height > 0.0)
+            .unwrap_or(((bounds.width() * 0.8).min(480.0), (bounds.height() * 0.5).min(180.0)));
+        let (width, height) = (width.min(bounds.width()), height.min(bounds.height()));
+        let anchor = self.imp().writing_anchor.get().unwrap_or_else(|| {
+            graphene::Point::new(
+                bounds.x() + bounds.width() * 0.5,
+                bounds.y() + bounds.height() * 0.5,
+            )
+        });
         graphene::Rect::new(
-            bounds.x() + (bounds.width() - width) * 0.5,
-            bounds.y() + (bounds.height() - height) * 0.5,
+            (anchor.x() - width * 0.5).clamp(bounds.x(), bounds.x() + (bounds.width() - width)),
+            (anchor.y() - height * 0.5).clamp(bounds.y(), bounds.y() + (bounds.height() - height)),
             width,
             height,
         )
