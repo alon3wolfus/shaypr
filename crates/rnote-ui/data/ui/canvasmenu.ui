@@ -61,6 +61,16 @@
         </section>
         <section>
           <item>
+            <attribute name="label" translatable="yes">Bring Selection to Front</attribute>
+            <attribute name="action">win.selection-front</attribute>
+          </item>
+          <item>
+            <attribute name="label" translatable="yes">Send Selection to Back</attribute>
+            <attribute name="action">win.selection-back</attribute>
+          </item>
+        </section>
+        <section>
+          <item>
             <attribute name="label" translatable="yes">Plain _Paper</attribute>
             <attribute name="action">win.plain-paper</attribute>
           </item>

@@ -184,3 +184,15 @@ fn newline_jump_mirrors_for_left_and_right_handed_writing() {
     assert!(!is_next_line(-250.0, 35.0, false));
     assert!(!is_next_line(-250.0, 0.0, true));
 }
+
+
+pub(super) fn is_touch_jump(dx: f32, dy: f32, elapsed_ms: u32) -> bool {
+    dx.hypot(dy) > 48.0 + elapsed_ms.min(40) as f32 * 2.0
+}
+
+#[test]
+fn rejects_palm_jumps_and_allows_fast_writing() {
+    assert!(is_touch_jump(510.0, 260.0, 8));
+    assert!(is_touch_jump(220.0, 150.0, 200));
+    assert!(!is_touch_jump(55.0, 18.0, 16));
+}

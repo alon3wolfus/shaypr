@@ -33,21 +33,80 @@ fn palm_measurement(tip: graphene::Point, palm: graphene::Point, right_handed: b
         .then_some((horizontal, vertical))
 }
 
+pub(super) fn apply_accent(window: &RnAppWindow, accent: &str) {
+    window.add_css_class("shaypr");
+    for class in ["accent-indigo", "accent-teal", "accent-coral"] {
+        window.remove_css_class(class);
+    }
+    window.add_css_class(match accent {
+        "teal" => "accent-teal",
+        "coral" => "accent-coral",
+        _ => "accent-indigo",
+    });
+}
+
 pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
     let editor = AdwApplicationWindowExt::content(window);
     let fields = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+    fields.add_css_class("shaypr-setup");
     fields.set_margin_top(20);
     fields.set_margin_bottom(16);
     fields.set_margin_start(24);
     fields.set_margin_end(24);
-    let title = gtk4::Label::new(Some(&gettext("Set up Scriptum")));
-    title.add_css_class("title-1");
+    let name = settings.string("display-name");
+    let heading = if name.is_empty() { gettext("Make Shaypr yours") } else { format!("{}, {name}", gettext("Welcome back")) };
+    let title = gtk4::Label::new(Some(&heading));
+    title.add_css_class("shaypr-heading");
+    title.set_xalign(0.0);
     fields.append(&title);
     let instructions = gtk4::Label::new(Some(&gettext(
         "Choose your writing hand. Write inside the blue guide. Lift and rest your palm in a few natural positions as you write.",
     )));
     instructions.set_wrap(true);
+    instructions.set_xalign(0.0);
     fields.append(&instructions);
+    let preferences = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
+    preferences.add_css_class("shaypr-preferences");
+    let name = gtk4::Entry::builder().placeholder_text(gettext("Your name (optional)")).hexpand(true).build();
+    name.set_text(&settings.string("display-name"));
+    preferences.append(&name);
+    let folder_path = Rc::new(RefCell::new(settings.string("default-save-folder").to_string()));
+    let folder = gtk4::Button::with_label(&gettext("Choose save folder"));
+    if let Some(path) = std::path::Path::new(folder_path.borrow().as_str()).file_name() {
+        folder.set_label(&path.to_string_lossy());
+    }
+    folder.connect_clicked(clone!(
+        #[weak] window,
+        #[strong] folder_path,
+        move |button| {
+            let button = button.clone();
+            let folder_path = folder_path.clone();
+            glib::spawn_future_local(async move {
+                let chooser = gtk4::FileDialog::builder().title(gettext("Choose default save folder")).modal(true).build();
+                if let Ok(file) = chooser.select_folder_future(Some(&window)).await
+                    && let Some(path) = file.path()
+                    && let Some(path_str) = path.to_str()
+                {
+                    *folder_path.borrow_mut() = path_str.to_owned();
+                    button.set_label(&file.basename().as_deref().unwrap_or(&path).to_string_lossy());
+                    button.set_tooltip_text(Some(path_str));
+                }
+            });
+        }
+    ));
+    preferences.append(&folder);
+    let indigo = gettext("Indigo");
+    let teal = gettext("Teal");
+    let coral = gettext("Coral");
+    let accent = gtk4::DropDown::from_strings(&[&indigo, &teal, &coral]);
+    let colors = ["indigo", "teal", "coral"];
+    let prior_accent = settings.string("editor-accent");
+    accent.set_selected(colors.iter().position(|value| *value == prior_accent.as_str()).unwrap_or(0) as u32);
+    accent.connect_selected_notify(clone!(#[weak] window, move |picker| {
+        apply_accent(&window, colors.get(picker.selected() as usize).copied().unwrap_or("indigo"));
+    }));
+    preferences.append(&accent);
+    fields.append(&preferences);
     let hand_buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 16);
     let left = gtk4::CheckButton::with_label(&gettext("Left-handed"));
     let right = gtk4::CheckButton::with_label(&gettext("Right-handed"));
@@ -96,6 +155,7 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
         }
         let _ = context.fill();
     });
+    pad.add_css_class("shaypr-calibration-pad");
     fields.append(&pad);
     fields.append(&status);
 
@@ -173,8 +233,23 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
     pad.add_controller(controller);
 
     let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
-    buttons.set_halign(gtk4::Align::Center);
-    for (label, advanced) in [(gettext("Simple"), false), (gettext("Advanced"), true)] {
+    buttons.set_halign(gtk4::Align::End);
+    let skip = gtk4::Button::with_label(&gettext("Skip setup"));
+    skip.add_css_class("flat");
+    skip.connect_clicked(clone!(
+        #[weak] window,
+        #[strong] settings,
+        #[strong] editor,
+        move |_| {
+            apply_accent(&window, &settings.string("editor-accent"));
+            if let Err(error) = settings.set_boolean("toolbar-setup-complete", true) {
+                tracing::warn!(?error, "Failed to save skipped setup");
+            }
+            AdwApplicationWindowExt::set_content(&window, editor.as_ref());
+        }
+    ));
+    buttons.append(&skip);
+    for (label, advanced) in [(gettext("Start simple"), false), (gettext("Start advanced"), true)] {
         let button = gtk4::Button::with_label(&label);
         if !advanced {
             button.add_css_class("suggested-action");
@@ -191,7 +266,16 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
             settings,
             #[strong]
             editor,
+            #[weak]
+            name,
+            #[weak]
+            accent,
+            #[strong]
+            folder_path,
             move |_| {
+                let _ = settings.set_string("display-name", name.text().trim());
+                let _ = settings.set_string("default-save-folder", &folder_path.borrow());
+                let _ = settings.set_string("editor-accent", colors.get(accent.selected() as usize).copied().unwrap_or("indigo"));
                 AdwApplicationWindowExt::set_content(&window, editor.as_ref());
                 window.set_advanced_toolbar(advanced);
                 window.set_righthanded(right.is_active());

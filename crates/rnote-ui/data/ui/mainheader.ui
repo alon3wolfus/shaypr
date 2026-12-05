@@ -7,6 +7,7 @@
     </property>
     <child>
       <object class="AdwHeaderBar" id="headerbar">
+        <style><class name="shaypr-header"/></style>
         <property name="centering-policy">loose</property>
         <property name="vexpand">false</property>
         <property name="title-widget">

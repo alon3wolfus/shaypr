@@ -261,3 +261,53 @@ toast {
     background-color: @accent_bg_color;
     color: @accent_fg_color;
 }
+
+.shaypr {
+    --shaypr-accent: #6957d5;
+}
+.shaypr.accent-teal {
+    --shaypr-accent: #168b80;
+}
+.shaypr.accent-coral {
+    --shaypr-accent: #b75163;
+}
+.shaypr .shaypr-header {
+    background-image: linear-gradient(105deg, alpha(var(--shaypr-accent), 0.16), alpha(var(--shaypr-accent), 0.03));
+    border-bottom: 1px solid alpha(var(--shaypr-accent), 0.22);
+}
+.shaypr .canvas_scroller {
+    background-color: mix(@window_bg_color, var(--shaypr-accent), 0.12);
+}
+.shaypr .overlay_toolbar,
+.shaypr .overlay_toolbar_scrollable {
+    border-radius: 18px;
+    border-color: alpha(var(--shaypr-accent), 0.28);
+    background-color: mix(@window_bg_color, var(--shaypr-accent), 0.05);
+    box-shadow: 0 6px 18px alpha(black, 0.18);
+}
+.shaypr .scriptum-mode-switch:checked {
+    background-color: var(--shaypr-accent);
+    color: white;
+}
+.shaypr-setup {
+    background-image: linear-gradient(150deg, alpha(var(--shaypr-accent), 0.22), transparent 65%);
+}
+.shaypr-heading {
+    font-family: serif;
+    font-size: 38px;
+    font-weight: 700;
+}
+.shaypr-preferences {
+    border-radius: 14px;
+    background-color: alpha(var(--shaypr-accent), 0.09);
+    padding: 10px;
+}
+.shaypr-calibration-pad {
+    border-radius: 14px;
+    border: 1px solid alpha(var(--shaypr-accent), 0.30);
+}
+.shaypr-setup button.suggested-action {
+    background-color: var(--shaypr-accent);
+    color: white;
+    border-radius: 12px;
+}

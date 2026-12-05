@@ -322,6 +322,7 @@ impl RnCanvas {
             .propagation_phase(PropagationPhase::Capture)
             .build();
         let pen_state = Cell::new(PenState::Up);
+        let last_sample = Cell::new(None::<(graphene::Point, u32)>);
         controller.connect_event(clone!(
             #[weak(rename_to=canvas)]
             self,
@@ -370,6 +371,26 @@ impl RnCanvas {
                     sequence, phase, requested, inside,
                 );
 
+                let mut reject_endpoint = false;
+                if route == TouchRoute::Ink(TouchMode::Single) {
+                    let jumps = last_sample.get().is_some_and(|(previous, time)| {
+                        canvas_point.is_none_or(|point| super::touch::is_touch_jump(
+                            point.x() - previous.x(), point.y() - previous.y(),
+                            event.time().wrapping_sub(time),
+                        ))
+                    });
+                    match phase {
+                        TouchPhase::Update if jumps => return glib::Propagation::Stop,
+                        TouchPhase::Begin | TouchPhase::Update => {
+                            last_sample.set(canvas_point.map(|point| (point, event.time())));
+                        }
+                        TouchPhase::End | TouchPhase::Cancel => {
+                            reject_endpoint = jumps;
+                            last_sample.set(None);
+                        }
+                    }
+                }
+
                 if route == TouchRoute::Ink(TouchMode::Single)
                     && matches!(phase, TouchPhase::Begin | TouchPhase::Update)
                     && let Some(point) = canvas_point
@@ -405,7 +426,7 @@ impl RnCanvas {
                     TouchRoute::Ink(TouchMode::Multi) => {
                         canvas.handle_multibrush_event(event, sequence, phase);
                     }
-                    TouchRoute::Ink(_) if phase == TouchPhase::Cancel => {
+                    TouchRoute::Ink(_) if phase == TouchPhase::Cancel || reject_endpoint => {
                         pen_state.set(PenState::Up);
                         cancel_touch_stroke(&canvas);
                     }

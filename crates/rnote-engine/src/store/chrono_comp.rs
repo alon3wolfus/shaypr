@@ -94,6 +94,25 @@ impl StrokeStore {
         }
     }
 
+    /// Move the selection to the front or back of its current layers.
+    pub(crate) fn restack_selection(&mut self, front: bool) -> bool {
+        let selected: std::collections::HashSet<_> =
+            self.selection_keys_as_rendered().into_iter().collect();
+        if selected.is_empty() {
+            return false;
+        }
+        let original = self.keys_sorted_chrono();
+        let mut reordered = original.clone();
+        reordered.sort_by_key(|key| (self.chrono_components[*key].layer, selected.contains(key) == front));
+        if original == reordered {
+            return false;
+        }
+        for key in reordered {
+            self.update_chrono_to_last(key);
+        }
+        true
+    }
+
     /// Returns the keys in chronological order, as in first: gets drawn first, last: gets drawn last.
     pub(crate) fn keys_sorted_chrono(&self) -> Vec<StrokeKey> {
         let mut keys = self.stroke_components.keys().collect::<Vec<StrokeKey>>();
@@ -130,5 +149,30 @@ impl StrokeStore {
                 std::cmp::Ordering::Equal
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::strokes::{BrushStroke, Stroke};
+    use rnote_compose::{Style, penpath::Element};
+
+    #[test]
+    fn stacking_survives_deselection() {
+        let mut store = StrokeStore::default();
+        let mut insert = |x| {
+            let element = Element::new(na::vector![x, 20.0], Element::PRESSURE_DEFAULT);
+            store.insert_stroke(Stroke::BrushStroke(BrushStroke::new(element, Style::default())), None)
+        };
+        let first = insert(10.0);
+        let second = insert(30.0);
+        let third = insert(50.0);
+        store.set_selected_keys(&[first, second], true);
+        assert!(store.restack_selection(true));
+        assert_eq!(store.keys_sorted_chrono(), vec![third, first, second]);
+        assert!(store.restack_selection(false));
+        store.set_selected_keys(&[first, second], false);
+        assert_eq!(store.keys_sorted_chrono(), vec![first, second, third]);
     }
 }

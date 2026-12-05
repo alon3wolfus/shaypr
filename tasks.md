@@ -1,8 +1,8 @@
 # Shaypr tasks
 
-- [ ] Prevent palm contact from stretching an active stroke.
-- [ ] Give the editor and first-run setup a distinctive visual style.
-- [ ] Add optional display name, default save folder, and Skip setup.
+- [x] ~~Prevent palm contact from stretching an active stroke.~~
+- [x] ~~Give the editor and first-run setup a distinctive visual style.~~
+- [x] ~~Add optional display name, default save folder, and Skip setup.~~
 - [ ] Test the changes, push them, and reopen with a clean first-run profile.
 
 ## Still open from the earlier backlog
@@ -10,8 +10,8 @@
 - [ ] Verify palm calibration and multitouch on the Latitude.
 - [ ] Preserve original text/OCR and avoid unnecessary growth in annotated PDF exports.
 - [ ] Profile undo on long PDF documents.
-- [ ] Verify that page settings survive save and reopen.
-- [ ] Add front/back stacking controls for selected objects.
+- [x] ~~Verify that page settings survive save and reopen.~~
+- [x] ~~Add front/back stacking controls for selected objects.~~
 
 ## Notebook interface and shape tools
 

@@ -219,3 +219,29 @@ impl EngineSnapshot {
         snapshot_receiver.await?
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::document::{Layout, background::PatternStyle, format::Orientation};
+
+    #[test]
+    fn page_settings_survive_a_native_save_and_reopen() {
+        let mut engine = Engine::default();
+        let config = &mut engine.document.config;
+        config.layout = Layout::ContinuousVertical;
+        config.background.pattern = PatternStyle::Lines;
+        config.format.set_width(1100.0);
+        config.format.set_height(700.0);
+        let snapshot = futures::executor::block_on(async {
+            let bytes = engine.save_as_rnote_bytes("test.rnote".into()).await.unwrap().unwrap();
+            EngineSnapshot::load_from_rnote_bytes(bytes).await.unwrap()
+        });
+        let config = snapshot.document.config;
+        assert_eq!(config.layout, Layout::ContinuousVertical);
+        assert_eq!(config.background.pattern as u32, PatternStyle::Lines as u32);
+        assert_eq!(config.format.orientation(), Orientation::Landscape);
+        assert_eq!(config.format.width(), 1100.0);
+        assert_eq!(config.format.height(), 700.0);
+    }
+}

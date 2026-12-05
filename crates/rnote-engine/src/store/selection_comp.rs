@@ -51,8 +51,6 @@ impl StrokeStore {
             .map(Arc::make_mut)
         {
             selection_comp.selected = selected;
-
-            self.update_chrono_to_last(key);
         }
     }
 

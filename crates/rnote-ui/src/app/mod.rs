@@ -134,6 +134,9 @@ mod imp {
         pub(crate) fn new_appwindow_init_show(&self, input_file: Option<gio::File>) {
             let appwindow = RnAppWindow::new(self.obj().upcast_ref::<gtk4::Application>());
             appwindow.init();
+            if let Some(settings) = self.obj().app_settings() {
+                super::touchsetup::apply_accent(&appwindow, &settings.string("editor-accent"));
+            }
             let relocate = gio::SimpleAction::new("relocate-writing-region", None);
             relocate.connect_activate(clone!(
                 #[weak]
@@ -182,6 +185,20 @@ mod imp {
                     }
                 ));
                 appwindow.add_action(&paper);
+            }
+            for (name, front) in [("selection-front", true), ("selection-back", false)] {
+                let action = gio::SimpleAction::new(name, None);
+                action.connect_activate(clone!(
+                    #[weak]
+                    appwindow,
+                    move |_, _| {
+                        if let Some(canvas) = appwindow.active_tab_canvas() {
+                            let flags = canvas.engine_mut().restack_selection(front);
+                            appwindow.handle_widget_flags(flags, &canvas);
+                        }
+                    }
+                ));
+                appwindow.add_action(&action);
             }
             let rotate_page = gio::SimpleAction::new("rotate-page", None);
             rotate_page.connect_activate(clone!(

@@ -49,9 +49,14 @@ pub(crate) async fn dialog_save_doc_as(appwindow: &RnAppWindow, canvas: &RnCanva
     if let Some(output_file) = canvas.output_file() {
         filedialog.set_initial_file(Some(&output_file));
     } else {
-        if let Some(current_workspace_dir) = appwindow.sidebar().workspacebrowser().dir_list_dir() {
-            filedialog.set_initial_folder(Some(&gio::File::for_path(current_workspace_dir)));
-        }
+        let preferred_folder = appwindow.app().app_settings()
+            .map(|settings| settings.string("default-save-folder"))
+            .filter(|path| !path.is_empty() && std::path::Path::new(path.as_str()).is_dir())
+            .map(|path| gio::File::for_path(path.as_str()));
+        let folder = preferred_folder.or_else(|| {
+            appwindow.sidebar().workspacebrowser().dir_list_dir().map(gio::File::for_path)
+        });
+        filedialog.set_initial_folder(folder.as_ref());
 
         let file_name = canvas.doc_title_display() + ".rnote";
         filedialog.set_initial_name(Some(&file_name));

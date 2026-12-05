@@ -744,6 +744,16 @@ impl Engine {
         }
     }
 
+    pub fn restack_selection(&mut self, front: bool) -> WidgetFlags {
+        if !self.store.restack_selection(front) {
+            return WidgetFlags::default();
+        }
+        let mut flags = self.record(Instant::now());
+        flags.redraw = true;
+        flags.store_modified = true;
+        flags
+    }
+
     pub fn select_all_strokes(&mut self) -> WidgetFlags {
         let widget_flags = self.change_pen_style(PenStyle::Selector);
         self.store

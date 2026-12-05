@@ -169,6 +169,9 @@
       <default>0.0</default>
       <summary>Calibrated writing region height in logical pixels</summary>
     </key>
+    <key name="display-name" type="s"><default>''</default></key>
+    <key name="default-save-folder" type="s"><default>''</default></key>
+    <key name="editor-accent" type="s"><default>'indigo'</default></key>
     <key name="toolbar-setup-complete" type="b">
       <default>false</default>
       <summary>Whether the initial toolbar choice has been made</summary>
