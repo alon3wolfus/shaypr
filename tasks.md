@@ -39,3 +39,22 @@
 - [x] ~~Replace the inherited first-run layout with a guided setup beside a large, paper-like calibration surface. Use the clear entry/skip hierarchy from~~ [GNOME Tour](https://apps.gnome.org/Tour/).
 - [x] ~~Give the editor its own reading-focused layout with quieter tools, a local notebook sidebar, and Shaypr typography and colors. Use~~ [iPad Notes](https://support.apple.com/guide/ipad/add-drawings-and-handwriting-ipada87a6078/ipados) as a workflow reference.
 - [x] ~~Enable hold-to-shape by default and make it easier to snap slightly uneven lines and circles. Verify the default, hold recognition, and live preview path.~~
+
+## Design rethink and user-reported friction
+
+- [x] ~~Find and record concrete note-app gripes before comparing visual directions.~~
+- [ ] Verify that touch strokes cannot bridge a re-entry or contact discontinuity, and that rejected contacts ending near the toolbar do not trigger it. [Xournal++ edge and stroke report](https://github.com/xournalpp/xournalpp/issues/875)
+- [ ] Put a clear Write/Navigate switch on the main tool surface and test the transition with a hand still on the screen. [Xournal++ touch-toggle request](https://github.com/xournalpp/xournalpp/issues/6479)
+- [ ] Offer useful palette positions and test that the palette stays clear of the writing hand. [Rnote palette positioning report](https://github.com/flxzt/rnote/issues/1891)
+- [ ] Confirm workspace removal and make it clear whether the action removes a shortcut or files. [Rnote confirmation request](https://github.com/flxzt/rnote/issues/1866)
+- [ ] Include local PDF text in search results and open matches at the matching page. [Joplin PDF search request](https://github.com/laurent22/joplin/issues/485)
+- [x] ~~Shortlist distinct themes from real note apps.~~
+- [ ] Choose a direction and redesign both the editor and first-run flow around it.
+- [ ] During testing, close the previous Shaypr window normally before opening a fresh one and respect any save prompt.
+
+### Theme shortlist
+
+- **Paper Desk — reMarkable-inspired.** Warm paper centered in a graphite surround, a tiny retractable pen dock, and page thumbnails on demand. Strongest fit for distraction-free handwriting. [reMarkable templates](https://support.remarkable.com/articles/Knowledge/Templates) · [Toolbar](https://support.remarkable.com/articles/Knowledge/Toolbar)
+- **Notebook Shelf — Goodnotes-inspired.** A separate home with notebook covers and recent files. Opening a notebook switches to a page-first editor with a broad touch toolbar and thumbnails. [Goodnotes interface and toolbar](https://support.goodnotes.com/hc/en-us/articles/7378598719759-Get-Started-With-Goodnotes-for-Android-Windows-and-Web)
+- **Editorial Library — Bear-inspired.** Restrained 3-pane library, decisive typography, strong active-note color, and a clean white or charcoal reading surface. [Bear app screenshots](https://bear.app/)
+- **Document Studio — Craft-inspired.** Card-based library, per-notebook color, larger type, and templates visible before creating a note. [Craft styles](https://www.craft.do/customize)
