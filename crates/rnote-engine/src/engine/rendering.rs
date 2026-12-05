@@ -7,6 +7,17 @@ use rnote_compose::color;
 use tracing::error;
 
 impl Engine {
+    #[cfg(feature = "ui")]
+    pub fn draw_touch_brush(
+        &self,
+        touch: &crate::pens::brush::TouchBrushStroke,
+        snapshot: &gtk4::Snapshot,
+    ) -> anyhow::Result<()> {
+        use crate::DrawableOnDoc;
+
+        touch.draw_on_doc_to_gtk_snapshot(snapshot, &crate::engine_view!(self))
+    }
+
     /// Update the background rendering for the current viewport.
     ///
     /// If the background pattern or zoom has changed, the background pattern needs to be regenerated first.

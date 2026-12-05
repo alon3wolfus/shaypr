@@ -2,7 +2,9 @@
 use crate::RnAppWindow;
 use crate::RnStrokeWidthPicker;
 use adw::prelude::*;
-use gtk4::{CompositeTemplate, ToggleButton, Widget, glib, glib::clone, subclass::prelude::*};
+use gtk4::{
+    CompositeTemplate, Separator, ToggleButton, Widget, glib, glib::clone, subclass::prelude::*,
+};
 use rnote_engine::pens::pensconfig::EraserConfig;
 use rnote_engine::pens::pensconfig::eraserconfig::EraserStyle;
 
@@ -13,11 +15,15 @@ mod imp {
     #[template(resource = "/com/github/flxzt/rnote/ui/penssidebar/eraserpage.ui")]
     pub(crate) struct RnEraserPage {
         #[template_child]
+        pub(crate) eraserstyle_togglebox: TemplateChild<gtk4::Box>,
+        #[template_child]
         pub(crate) eraserstyle_trash_colliding_strokes_toggle: TemplateChild<ToggleButton>,
         #[template_child]
         pub(crate) eraserstyle_split_colliding_strokes_toggle: TemplateChild<ToggleButton>,
         #[template_child]
         pub(crate) stroke_width_picker: TemplateChild<RnStrokeWidthPicker>,
+        #[template_child]
+        pub(crate) advanced_controls_separator: TemplateChild<Separator>,
     }
 
     #[glib::object_subclass]
@@ -103,6 +109,11 @@ impl RnEraserPage {
 
     pub(crate) fn stroke_width_picker(&self) -> RnStrokeWidthPicker {
         self.imp().stroke_width_picker.get()
+    }
+
+    pub(crate) fn set_advanced_controls_visible(&self, advanced: bool) {
+        self.imp().eraserstyle_togglebox.set_visible(advanced);
+        self.imp().advanced_controls_separator.set_visible(advanced);
     }
 
     pub(crate) fn init(&self, appwindow: &RnAppWindow) {

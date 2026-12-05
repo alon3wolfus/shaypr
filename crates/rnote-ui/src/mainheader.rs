@@ -1,5 +1,6 @@
 // Imports
 use crate::{appmenu::RnAppMenu, appwindow::RnAppWindow, canvasmenu::RnCanvasMenu};
+use gettextrs::gettext;
 use gtk4::{
     Box, CompositeTemplate, EventControllerLegacy, Label, ToggleButton, Widget, glib, prelude::*,
     subclass::prelude::*,
@@ -21,6 +22,8 @@ mod imp {
         pub(crate) left_sidebar_reveal_toggle: TemplateChild<ToggleButton>,
         #[template_child]
         pub(crate) right_sidebar_reveal_toggle: TemplateChild<ToggleButton>,
+        #[template_child]
+        pub(crate) advanced_toolbar_toggle: TemplateChild<ToggleButton>,
         #[template_child]
         pub(crate) canvasmenu: TemplateChild<RnCanvasMenu>,
         #[template_child]
@@ -96,6 +99,15 @@ impl RnMainHeader {
 
     pub(crate) fn right_sidebar_reveal_toggle(&self) -> ToggleButton {
         self.imp().right_sidebar_reveal_toggle.get()
+    }
+
+    pub(crate) fn set_advanced_toolbar_label(&self, advanced: bool) {
+        let label = if advanced {
+            gettext("Advanced")
+        } else {
+            gettext("Simple")
+        };
+        self.imp().advanced_toolbar_toggle.set_label(&label);
     }
 
     pub(crate) fn canvasmenu(&self) -> RnCanvasMenu {

@@ -2,7 +2,7 @@
 use crate::{RnAppWindow, RnStrokeWidthPicker};
 use adw::prelude::*;
 use gtk4::{
-    Button, CompositeTemplate, ListBox, MenuButton, Popover, Widget, glib, glib::clone,
+    Button, CompositeTemplate, ListBox, MenuButton, Popover, Separator, Widget, glib, glib::clone,
     subclass::prelude::*,
 };
 use num_traits::cast::ToPrimitive;
@@ -54,6 +54,8 @@ mod imp {
         pub(crate) texturedstyle_distribution_row: TemplateChild<adw::ComboRow>,
         #[template_child]
         pub(crate) stroke_width_picker: TemplateChild<RnStrokeWidthPicker>,
+        #[template_child]
+        pub(crate) advanced_controls_separator: TemplateChild<Separator>,
     }
 
     #[glib::object_subclass]
@@ -191,6 +193,13 @@ impl RnBrushPage {
 
     pub(crate) fn stroke_width_picker(&self) -> RnStrokeWidthPicker {
         self.imp().stroke_width_picker.get()
+    }
+
+    pub(crate) fn set_advanced_controls_visible(&self, advanced: bool) {
+        let imp = self.imp();
+        imp.brushstyle_menubutton.set_visible(advanced);
+        imp.brushconfig_menubutton.set_visible(advanced);
+        imp.advanced_controls_separator.set_visible(advanced);
     }
 
     pub(crate) fn init(&self, appwindow: &RnAppWindow) {

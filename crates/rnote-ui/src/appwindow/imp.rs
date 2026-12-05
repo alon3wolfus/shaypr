@@ -28,6 +28,8 @@ pub(crate) struct RnAppWindow {
     pub(crate) block_pinch_zoom: Cell<bool>,
     pub(crate) respect_borders: Cell<bool>,
     pub(crate) touch_drawing: Cell<bool>,
+    pub(crate) allow_multitouch: Cell<bool>,
+    pub(crate) advanced_toolbar: Cell<bool>,
     pub(crate) focus_mode: Cell<bool>,
     pub(crate) devel_mode: Cell<bool>,
     pub(crate) visual_debug: Cell<bool>,
@@ -67,6 +69,8 @@ impl Default for RnAppWindow {
             block_pinch_zoom: Cell::new(false),
             respect_borders: Cell::new(false),
             touch_drawing: Cell::new(false),
+            allow_multitouch: Cell::new(false),
+            advanced_toolbar: Cell::new(false),
             focus_mode: Cell::new(false),
             devel_mode: Cell::new(false),
             visual_debug: Cell::new(false),
@@ -169,6 +173,8 @@ impl ObjectImpl for RnAppWindow {
                 glib::ParamSpecBoolean::builder("touch-drawing")
                     .default_value(false)
                     .build(),
+                glib::ParamSpecBoolean::builder("allow-multitouch").build(),
+                glib::ParamSpecBoolean::builder("advanced-toolbar").build(),
                 glib::ParamSpecBoolean::builder("focus-mode")
                     .default_value(false)
                     .build(),
@@ -197,6 +203,8 @@ impl ObjectImpl for RnAppWindow {
             "block-pinch-zoom" => self.block_pinch_zoom.get().to_value(),
             "respect-borders" => self.respect_borders.get().to_value(),
             "touch-drawing" => self.touch_drawing.get().to_value(),
+            "allow-multitouch" => self.allow_multitouch.get().to_value(),
+            "advanced-toolbar" => self.advanced_toolbar.get().to_value(),
             "focus-mode" => self.focus_mode.get().to_value(),
             "devel-mode" => self.devel_mode.get().to_value(),
             "visual-debug" => self.visual_debug.get().to_value(),
@@ -290,13 +298,23 @@ impl ObjectImpl for RnAppWindow {
                     value.get().expect("The value needs to be of type `bool`");
                 self.touch_drawing.replace(touch_drawing);
             }
+            "allow-multitouch" => {
+                let allow_multitouch: bool =
+                    value.get().expect("The value needs to be of type `bool`");
+                self.allow_multitouch.set(allow_multitouch);
+            }
+            "advanced-toolbar" => {
+                let advanced = value.get().expect("The value needs to be of type `bool`");
+                self.advanced_toolbar.set(advanced);
+                if !advanced && !matches!(obj.pen_style(), PenStyle::Brush | PenStyle::Eraser) {
+                    obj.set_pen_style(PenStyle::Brush);
+                }
+                obj.refresh_toolbar();
+            }
             "focus-mode" => {
                 let focus_mode: bool = value.get().expect("The value needs to be of type `bool`");
                 self.focus_mode.replace(focus_mode);
-
-                self.overlays.penpicker().set_visible(!focus_mode);
-                self.overlays.colorpicker().set_visible(!focus_mode);
-                self.overlays.sidebar_box().set_visible(!focus_mode);
+                obj.refresh_toolbar();
             }
             "devel-mode" => {
                 let devel_mode = value

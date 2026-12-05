@@ -1,0 +1,171 @@
+use std::collections::HashMap;
+use std::hash::Hash;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum TouchMode {
+    Navigate,
+    Single,
+    Multi,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum TouchPhase {
+    Begin,
+    Update,
+    End,
+    Cancel,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum TouchRoute {
+    Native,
+    Ink(TouchMode),
+    Ignore,
+}
+
+#[derive(Debug)]
+pub(super) struct TouchRouter<T> {
+    mode: Option<TouchMode>,
+    contacts: HashMap<T, TouchRoute>,
+}
+
+impl<T> Default for TouchRouter<T> {
+    fn default() -> Self {
+        Self {
+            mode: None,
+            contacts: HashMap::new(),
+        }
+    }
+}
+
+impl<T: Eq + Hash> TouchRouter<T> {
+    pub(super) fn mode(&self, requested: TouchMode) -> TouchMode {
+        self.mode.unwrap_or(requested)
+    }
+
+    pub(super) fn route(
+        &mut self,
+        sequence: T,
+        phase: TouchPhase,
+        requested: TouchMode,
+        inside: bool,
+    ) -> TouchRoute {
+        let mode = self.mode(requested);
+        let untracked = if mode == TouchMode::Navigate {
+            TouchRoute::Native
+        } else {
+            TouchRoute::Ignore
+        };
+
+        match phase {
+            TouchPhase::Begin => {
+                if let Some(&route) = self.contacts.get(&sequence) {
+                    return route;
+                }
+                let route = match mode {
+                    TouchMode::Navigate => TouchRoute::Native,
+                    TouchMode::Multi if inside => TouchRoute::Ink(mode),
+                    TouchMode::Single
+                        if inside && !self.contacts.values().any(|r| *r == TouchRoute::Ink(mode)) =>
+                    {
+                        TouchRoute::Ink(mode)
+                    }
+                    _ => TouchRoute::Ignore,
+                };
+                self.mode = Some(mode);
+                self.contacts.insert(sequence, route);
+                route
+            }
+            TouchPhase::Update => self.contacts.get(&sequence).copied().unwrap_or(untracked),
+            TouchPhase::End | TouchPhase::Cancel => {
+                let route = self.contacts.remove(&sequence).unwrap_or(untracked);
+                if self.contacts.is_empty() {
+                    self.mode = None;
+                }
+                route
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn palm_stays_ignored_even_if_it_moves_into_the_region() {
+        let mut router = TouchRouter::default();
+        let (mode, ink) = (TouchMode::Single, TouchRoute::Ink(TouchMode::Single));
+
+        assert_eq!(
+            router.route(1, TouchPhase::Begin, mode, false),
+            TouchRoute::Ignore
+        );
+        assert_eq!(router.route(2, TouchPhase::Begin, mode, true), ink);
+        assert_eq!(
+            router.route(1, TouchPhase::Update, mode, true),
+            TouchRoute::Ignore
+        );
+        assert_eq!(router.route(2, TouchPhase::Update, mode, false), ink);
+        assert_eq!(router.route(2, TouchPhase::End, mode, false), ink);
+        assert_eq!(router.route(3, TouchPhase::Begin, mode, true), ink);
+        assert_eq!(
+            router.route(1, TouchPhase::End, mode, true),
+            TouchRoute::Ignore
+        );
+        assert_eq!(router.route(3, TouchPhase::End, mode, true), ink);
+    }
+
+    #[test]
+    fn a_second_contact_is_rejected_until_it_lifts() {
+        let mut router = TouchRouter::default();
+        let (mode, ink) = (TouchMode::Single, TouchRoute::Ink(TouchMode::Single));
+
+        assert_eq!(router.route(1, TouchPhase::Begin, mode, true), ink);
+        assert_eq!(
+            router.route(2, TouchPhase::Begin, mode, true),
+            TouchRoute::Ignore
+        );
+        assert_eq!(router.route(1, TouchPhase::Cancel, mode, false), ink);
+        assert_eq!(
+            router.route(2, TouchPhase::Update, mode, true),
+            TouchRoute::Ignore
+        );
+        assert_eq!(
+            router.route(2, TouchPhase::End, mode, true),
+            TouchRoute::Ignore
+        );
+        assert_eq!(router.route(2, TouchPhase::Begin, mode, true), ink);
+    }
+
+    #[test]
+    fn multitouch_changes_take_effect_after_all_contacts_lift() {
+        let mut router = TouchRouter::default();
+        let (navigate, multi) = (TouchMode::Navigate, TouchMode::Multi);
+
+        assert_eq!(
+            router.route(1, TouchPhase::Begin, navigate, true),
+            TouchRoute::Native
+        );
+        assert_eq!(
+            router.route(2, TouchPhase::Begin, multi, true),
+            TouchRoute::Native
+        );
+        assert_eq!(
+            router.route(1, TouchPhase::End, multi, true),
+            TouchRoute::Native
+        );
+        assert_eq!(
+            router.route(2, TouchPhase::Cancel, multi, true),
+            TouchRoute::Native
+        );
+        let ink = TouchRoute::Ink(multi);
+        assert_eq!(router.route(1, TouchPhase::Begin, multi, true), ink);
+        assert_eq!(router.route(2, TouchPhase::Begin, multi, true), ink);
+        assert_eq!(router.route(1, TouchPhase::End, TouchMode::Single, true), ink);
+        assert_eq!(
+            router.route(2, TouchPhase::Update, TouchMode::Single, true),
+            ink
+        );
+    }
+}

@@ -41,6 +41,11 @@
             <attribute name="action">win.touch-drawing</attribute>
           </item>
           <item>
+            <attribute name="label" translatable="yes">Allow _Multitouch</attribute>
+            <attribute name="toggle" />
+            <attribute name="action">win.allow-multitouch</attribute>
+          </item>
+          <item>
             <attribute name="label" translatable="yes">Block Pinch to _Zoom</attribute>
             <attribute name="toggle" />
             <attribute name="action">win.block-pinch-zoom</attribute>

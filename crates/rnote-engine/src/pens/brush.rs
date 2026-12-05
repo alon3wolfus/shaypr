@@ -4,9 +4,10 @@ use super::PenStyle;
 use super::pensconfig::brushconfig::BrushStyle;
 use crate::engine::{EngineView, EngineViewMut};
 use crate::store::StrokeKey;
+use crate::store::chrono_comp::StrokeLayer;
 use crate::strokes::BrushStroke;
 use crate::strokes::Stroke;
-use crate::{DrawableOnDoc, WidgetFlags};
+use crate::{Drawable, DrawableOnDoc, Engine, WidgetFlags};
 use p2d::bounding_volume::{Aabb, BoundingVolume};
 use piet::RenderContext;
 use rnote_compose::Constraints;
@@ -18,6 +19,7 @@ use rnote_compose::builders::{
 use rnote_compose::eventresult::{EventPropagation, EventResult};
 use rnote_compose::penevent::{PenEvent, PenProgress};
 use rnote_compose::penpath::{Element, Segment};
+use rnote_compose::shapes::Shapeable;
 use std::time::Instant;
 
 #[derive(Debug)]
@@ -372,6 +374,112 @@ impl Brush {
     }
 }
 
+/// An in-progress brush stroke owned by one touch contact.
+///
+/// Keep this outside the stroke store until the contact ends so undo and saving
+/// cannot capture another contact's unfinished stroke.
+#[derive(Debug)]
+pub struct TouchBrushStroke {
+    path_builder: Box<dyn Buildable<Emit = Segment>>,
+    stroke: BrushStroke,
+    layer: StrokeLayer,
+    last_element: Element,
+}
+
+impl TouchBrushStroke {
+    pub fn update(&mut self, element: Element, now: Instant) {
+        self.last_element = element;
+        self.push(
+            PenEvent::Down {
+                element,
+                modifier_keys: Default::default(),
+            },
+            now,
+        );
+    }
+
+    fn push(&mut self, event: PenEvent, now: Instant) {
+        let result = self
+            .path_builder
+            .handle_event(event, now, Constraints::default());
+        if let BuilderProgress::EmitContinue(segments) | BuilderProgress::Finished(segments) =
+            result.progress
+        {
+            self.stroke.extend_w_segments(segments);
+        }
+    }
+}
+
+impl DrawableOnDoc for TouchBrushStroke {
+    fn bounds_on_doc(&self, view: &EngineView) -> Option<Aabb> {
+        let bounds = self.stroke.bounds();
+        Some(
+            self.path_builder
+                .bounds(&self.stroke.style, view.camera.total_zoom())
+                .map_or(bounds, |tail| bounds.merged(&tail)),
+        )
+    }
+
+    fn draw_on_doc(
+        &self,
+        cx: &mut piet_cairo::CairoRenderContext,
+        view: &EngineView,
+    ) -> anyhow::Result<()> {
+        self.stroke.draw(cx, view.camera.image_scale())?;
+        self.path_builder
+            .draw_styled(cx, &self.stroke.style, view.camera.total_zoom());
+        Ok(())
+    }
+}
+
+impl Engine {
+    pub fn begin_touch_brush(&self, element: Element, now: Instant) -> Option<TouchBrushStroke> {
+        if element.filter_by_bounds(self.document.bounds().loosened(Brush::INPUT_OVERSHOOT)) {
+            return None;
+        }
+
+        let mut config = self.config.read().pens_config.brush_config.clone();
+        config.new_style_seeds();
+        Some(TouchBrushStroke {
+            path_builder: new_builder(config.builder_type, element, now),
+            stroke: BrushStroke::new(element, config.style_for_current_options()),
+            layer: config.layer_for_current_options(),
+            last_element: element,
+        })
+    }
+
+    pub fn commit_touch_brush(
+        &mut self,
+        mut touch: TouchBrushStroke,
+        element: Option<Element>,
+        now: Instant,
+    ) -> WidgetFlags {
+        touch.push(
+            PenEvent::Up {
+                element: element.unwrap_or(touch.last_element),
+                modifier_keys: Default::default(),
+            },
+            now,
+        );
+        let key = self
+            .store
+            .insert_stroke(Stroke::BrushStroke(touch.stroke), Some(touch.layer));
+        self.store.update_geometry_for_stroke(key);
+        self.store.regenerate_rendering_for_stroke_threaded(
+            self.engine_tasks_tx(),
+            key,
+            self.camera.viewport(),
+            self.camera.image_scale(),
+        );
+        let mut flags = self.document.resize_autoexpand(&self.store, &self.camera);
+        flags |= self.store.record(now);
+        flags.store_modified = true;
+        flags.redraw = true;
+        flags
+    }
+
+}
+
 #[cfg(feature = "ui")]
 fn play_marker_sound(engine_view: &mut EngineViewMut) {
     if let Some(audioplayer) = engine_view.audioplayer {
@@ -395,5 +503,46 @@ fn new_builder(
         PenPathBuilderType::Simple => Box::new(PenPathSimpleBuilder::start(element, now)),
         PenPathBuilderType::Curved => Box::new(PenPathCurvedBuilder::start(element, now)),
         PenPathBuilderType::Modeled => Box::new(PenPathModeledBuilder::start(element, now)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn concurrent_contacts_commit_separate_brush_paths() {
+        let mut engine = Engine::default();
+        engine.config.write().pens_config.brush_config.builder_type = PenPathBuilderType::Simple;
+        let now = Instant::now();
+        let element = |x, y| Element::new(na::vector![x, y], Element::PRESSURE_DEFAULT);
+
+        let mut first = engine.begin_touch_brush(element(25.0, 30.0), now).unwrap();
+        let mut second = engine.begin_touch_brush(element(150.0, 45.0), now).unwrap();
+        first.update(element(25.0, 60.0), now);
+        second.update(element(150.0, 65.0), now);
+        assert!(engine.store.stroke_keys_unordered().is_empty());
+
+        let _ = engine.commit_touch_brush(first, Some(element(25.0, 85.0)), now);
+        assert_eq!(engine.store.stroke_keys_unordered().len(), 1);
+        second.update(element(150.0, 90.0), now);
+        let _ = engine.commit_touch_brush(second, None, now);
+
+        let keys = engine.store.stroke_keys_as_rendered();
+        assert_eq!(keys.len(), 2);
+        for (key, expected_x) in keys.into_iter().zip([25.0, 150.0]) {
+            let Some(Stroke::BrushStroke(stroke)) = engine.store.get_stroke_ref(key) else {
+                panic!("expected a brush stroke");
+            };
+            assert_eq!(stroke.path.start.pos.x, expected_x);
+            assert!(!stroke.path.segments.is_empty());
+            assert!(
+                stroke
+                    .path
+                    .segments
+                    .iter()
+                    .all(|segment| segment.end().pos.x == expected_x)
+            );
+        }
     }
 }

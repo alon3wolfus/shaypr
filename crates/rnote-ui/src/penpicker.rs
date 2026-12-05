@@ -1,10 +1,12 @@
 // Imports
 use crate::RnAppWindow;
+use gettextrs::gettext;
 use gtk4::{
     Button, CompositeTemplate, TemplateChild, ToggleButton, Widget, glib, glib::clone, prelude::*,
     subclass::prelude::*,
 };
 use rnote_engine::pens::PenStyle;
+use rnote_engine::pens::pensconfig::brushconfig::BrushStyle;
 
 mod imp {
     use super::*;
@@ -13,7 +15,11 @@ mod imp {
     #[template(resource = "/com/github/flxzt/rnote/ui/penpicker.ui")]
     pub(crate) struct RnPenPicker {
         #[template_child]
+        pub(crate) tools_box: TemplateChild<gtk4::Box>,
+        #[template_child]
         pub(crate) brush_toggle: TemplateChild<ToggleButton>,
+        #[template_child]
+        pub(crate) highlighter_toggle: TemplateChild<ToggleButton>,
         #[template_child]
         pub(crate) shaper_toggle: TemplateChild<ToggleButton>,
         #[template_child]
@@ -78,6 +84,10 @@ impl RnPenPicker {
         self.imp().brush_toggle.get()
     }
 
+    pub(crate) fn highlighter_toggle(&self) -> ToggleButton {
+        self.imp().highlighter_toggle.get()
+    }
+
     pub(crate) fn shaper_toggle(&self) -> ToggleButton {
         self.imp().shaper_toggle.get()
     }
@@ -106,6 +116,22 @@ impl RnPenPicker {
         self.imp().redo_button.get()
     }
 
+    pub(crate) fn set_advanced_tools_visible(&self, advanced: bool) {
+        let imp = self.imp();
+        imp.tools_box.set_width_request(if advanced { 350 } else { 180 });
+        let brush_label = if advanced {
+            gettext("Brush")
+        } else {
+            gettext("Pen")
+        };
+        imp.brush_toggle.set_tooltip_text(Some(&brush_label));
+        imp.highlighter_toggle.set_visible(!advanced);
+        imp.shaper_toggle.set_visible(advanced);
+        imp.typewriter_toggle.set_visible(advanced);
+        imp.selector_toggle.set_visible(advanced);
+        imp.tools_toggle.set_visible(advanced);
+    }
+
     pub(crate) fn init(&self, appwindow: &RnAppWindow) {
         let imp = self.imp();
 
@@ -113,9 +139,25 @@ impl RnPenPicker {
             #[weak]
             appwindow,
             move |brush_toggle| {
-                if brush_toggle.is_active() {
+                if brush_toggle.is_active() && appwindow.advanced_toolbar() {
                     appwindow.set_pen_style(PenStyle::Brush);
                 }
+            }
+        ));
+        imp.brush_toggle.connect_clicked(clone!(
+            #[weak]
+            appwindow,
+            move |_| {
+                if !appwindow.advanced_toolbar() {
+                    appwindow.select_simple_brush(BrushStyle::Solid);
+                }
+            }
+        ));
+        imp.highlighter_toggle.connect_clicked(clone!(
+            #[weak]
+            appwindow,
+            move |_| {
+                appwindow.select_simple_brush(BrushStyle::Marker);
             }
         ));
 

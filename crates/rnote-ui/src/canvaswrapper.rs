@@ -1,5 +1,5 @@
 // Imports
-use crate::{RnAppWindow, RnCanvas, RnContextMenu, canvas::reject_pointer_input};
+use crate::{RnAppWindow, RnCanvas, RnContextMenu, canvas::is_touch_pointer_event};
 use gtk4::{
     CompositeTemplate, CornerType, EventControllerMotion, EventControllerScroll,
     EventControllerScrollFlags, EventSequenceState, GestureClick, GestureDrag, GestureLongPress,
@@ -172,6 +172,9 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
             let obj = self.obj();
+
+            // Intercept drawing contacts before the scrolled window's gestures.
+            obj.add_controller(self.canvas.touch_controller());
 
             // Add input controllers
             self.scroller
@@ -689,9 +692,7 @@ mod imp {
 
                         let canvas = canvaswrapper.canvas();
 
-                        if signal.current_event().is_none_or(|event| {
-                            reject_pointer_input(&event, canvas.touch_drawing())
-                        }) {
+                        if signal.current_event().is_none_or(|event| is_touch_pointer_event(&event)) {
                             // Reject certain kinds of input (same behavior as canvas)
                             return;
                         }

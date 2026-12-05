@@ -140,6 +140,24 @@ impl RnAppWindow {
         self.set_property("touch-drawing", touch_drawing.to_value());
     }
 
+    pub(crate) fn allow_multitouch(&self) -> bool {
+        self.property::<bool>("allow-multitouch")
+    }
+
+    pub(crate) fn advanced_toolbar(&self) -> bool {
+        self.property::<bool>("advanced-toolbar")
+    }
+
+    pub(crate) fn set_advanced_toolbar(&self, advanced: bool) {
+        self.set_property("advanced-toolbar", advanced);
+    }
+
+    pub(crate) fn select_simple_brush(&self, style: BrushStyle) {
+        self.overlays().penssidebar().brush_page().set_brush_style(style);
+        self.set_pen_style(PenStyle::Brush);
+        self.refresh_ui();
+    }
+
     #[allow(unused)]
     pub(crate) fn focus_mode(&self) -> bool {
         self.property::<bool>("focus-mode")
@@ -207,6 +225,14 @@ impl RnAppWindow {
     /// Must be called after application is associated with the window else the init will panic
     pub(crate) fn init(&self) {
         let imp = self.imp();
+
+        // The saved engine config can override the default highlighter color.
+        self.engine_config()
+            .write()
+            .pens_config
+            .brush_config
+            .marker_options
+            .stroke_color = Some(Color::new(1.0, 0.85, 0.15, 0.45));
 
         imp.overlays.get().init(self);
         imp.sidebar.get().init(self);
@@ -740,7 +766,6 @@ impl RnAppWindow {
             // Current pen
             match pen_style {
                 PenStyle::Brush => {
-                    self.overlays().penpicker().brush_toggle().set_active(true);
                     self.overlays()
                         .penssidebar()
                         .sidebar_stack()
@@ -915,6 +940,36 @@ impl RnAppWindow {
                         .sidebar_stack()
                         .set_visible_child_name("tools_page");
                 }
+            }
+        }
+
+        self.refresh_toolbar();
+    }
+
+    fn refresh_toolbar(&self) {
+        let advanced = self.advanced_toolbar();
+        let focus_mode = self.focus_mode();
+        let pen_style = self.pen_style();
+        let overlays = self.overlays();
+        let picker = overlays.penpicker();
+        let sidebar = overlays.penssidebar();
+
+        self.main_header().set_advanced_toolbar_label(advanced);
+        picker.set_advanced_tools_visible(advanced);
+        picker.set_visible(!focus_mode);
+        overlays.colorpicker().set_visible(advanced && !focus_mode);
+        overlays.sidebar_box().set_visible(
+            !focus_mode && (advanced || matches!(pen_style, PenStyle::Brush | PenStyle::Eraser)),
+        );
+        sidebar.brush_page().set_advanced_controls_visible(advanced);
+        sidebar.eraser_page().set_advanced_controls_visible(advanced);
+
+        if pen_style == PenStyle::Brush {
+            let brush_style = self.engine_config().read().pens_config.brush_config.style;
+            if !advanced && brush_style == BrushStyle::Marker {
+                picker.highlighter_toggle().set_active(true);
+            } else {
+                picker.brush_toggle().set_active(true);
             }
         }
     }

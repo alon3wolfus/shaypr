@@ -149,6 +149,12 @@ impl RnAppWindow {
         self.add_action(&action_righthanded);
         let action_touch_drawing = gio::PropertyAction::new("touch-drawing", self, "touch-drawing");
         self.add_action(&action_touch_drawing);
+        let action_allow_multitouch =
+            gio::PropertyAction::new("allow-multitouch", self, "allow-multitouch");
+        self.add_action(&action_allow_multitouch);
+        let action_advanced_toolbar =
+            gio::PropertyAction::new("advanced-toolbar", self, "advanced-toolbar");
+        self.add_action(&action_advanced_toolbar);
         let action_focus_mode = gio::PropertyAction::new("focus-mode", self, "focus-mode");
         self.add_action(&action_focus_mode);
         let action_pen_sounds = gio::PropertyAction::new("pen-sounds", self, "pen-sounds");
@@ -326,6 +332,11 @@ impl RnAppWindow {
                     }
                 };
 
+                if !appwindow.advanced_toolbar()
+                    && !matches!(pen_style, PenStyle::Brush | PenStyle::Eraser)
+                {
+                    return;
+                }
                 let Some(canvas) = appwindow.active_tab_canvas() else {
                     return;
                 };

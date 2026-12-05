@@ -64,6 +64,14 @@ impl RnAppWindow {
             .get_no_changes()
             .build();
 
+        app_settings
+            .bind("allow-multitouch", self, "allow-multitouch")
+            .build();
+
+        app_settings
+            .bind("advanced-toolbar", self, "advanced-toolbar")
+            .build();
+
         // respect borders
         app_settings
             .bind("respect-borders", self, "respect-borders")

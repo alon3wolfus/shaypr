@@ -13,7 +13,8 @@ use crate::{
     strokewidthpicker::StrokeWidthPreviewStyle, workspacebrowser::RnFileRow,
     workspacebrowser::RnWorkspacesBar, workspacebrowser::workspacesbar::RnWorkspaceRow,
 };
-use adw::subclass::prelude::AdwApplicationImpl;
+use adw::{prelude::{AdwDialogExt, AlertDialogExt}, subclass::prelude::AdwApplicationImpl};
+use gettextrs::gettext;
 use gtk4::{WindowGroup, gio, glib, glib::clone, prelude::*, subclass::prelude::*};
 
 mod imp {
@@ -141,6 +142,30 @@ mod imp {
             window_group.add_window(&appwindow);
 
             appwindow.present();
+
+            if let Some(settings) = self.obj().app_settings()
+                && !settings.boolean("toolbar-setup-complete")
+            {
+                let dialog = adw::AlertDialog::new(
+                    Some(&gettext("Choose your drawing toolbar")),
+                    Some(&gettext("Simple shows pen, highlighter, eraser, and size. Advanced shows all drawing tools. You can switch anytime.")),
+                );
+                dialog.add_response("simple", &gettext("Simple"));
+                dialog.add_response("advanced", &gettext("Advanced"));
+                dialog.set_default_response(Some("simple"));
+                dialog.set_close_response("simple");
+                dialog.connect_response(None, clone!(
+                    #[weak]
+                    appwindow,
+                    move |_, response| {
+                        appwindow.set_advanced_toolbar(response == "advanced");
+                        if let Err(error) = settings.set_boolean("toolbar-setup-complete", true) {
+                            tracing::warn!(?error, "Failed to save toolbar setup");
+                        }
+                    }
+                ));
+                dialog.present(Some(&appwindow));
+            }
 
             // Loading in input file in the first tab, if Some
             if let Some(input_file) = input_file {

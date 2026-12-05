@@ -149,6 +149,18 @@
       <default>false</default>
       <summary>enable drawing with touch input</summary>
     </key>
+    <key name="allow-multitouch" type="b">
+      <default>false</default>
+      <summary>Allow multiple simultaneous drawing contacts</summary>
+    </key>
+    <key name="toolbar-setup-complete" type="b">
+      <default>false</default>
+      <summary>Whether the initial toolbar choice has been made</summary>
+    </key>
+    <key name="advanced-toolbar" type="b">
+      <default>false</default>
+      <summary>Show the advanced drawing toolbar</summary>
+    </key>
     <key name="regular-cursor" type="s">
       <default>"cursor-dot-medium"</default>
       <summary>The regular cursor</summary>

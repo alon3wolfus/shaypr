@@ -1,13 +1,19 @@
 // Imports
 use super::RnCanvas;
-use gtk4::{Native, gdk, glib, graphene, prelude::*};
+use super::touch::{TouchMode, TouchPhase, TouchRoute};
+use crate::RnAppWindow;
+use gtk4::{
+    EventControllerLegacy, Native, PropagationPhase, gdk, glib, glib::clone, graphene, prelude::*,
+    subclass::prelude::ObjectSubclassIsExt,
+};
 use rnote_compose::penevent::{KeyboardKey, ModifierKey, PenEvent, PenState, ShortcutKey};
 use rnote_compose::penpath::Element;
 use rnote_engine::WidgetFlags;
 use rnote_engine::ext::EventPropagationExt;
 use rnote_engine::ext::GraphenePointExt;
-use rnote_engine::pens::PenMode;
+use rnote_engine::pens::{PenMode, PenStyle};
 use rnote_engine::pens::penholder::BacklogPolicy;
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 use tracing::trace;
@@ -20,19 +26,13 @@ pub(crate) fn handle_pointer_controller_event(
 ) -> (glib::Propagation, PenState) {
     let now = Instant::now();
     let mut widget_flags = WidgetFlags::default();
-    let touch_drawing = canvas.touch_drawing();
     let gdk_event_type = event.event_type();
     let gdk_modifiers = event.modifier_state();
-    let _gdk_device = event.device().unwrap();
     let backlog_policy = canvas.engine_ref().penholder.backlog_policy();
     let is_stylus = event_is_stylus(event);
 
     //std::thread::sleep(std::time::Duration::from_millis(100));
     //super::input::debug_gdk_event(event);
-
-    if reject_pointer_input(event, touch_drawing) {
-        return (glib::Propagation::Proceed, pen_state);
-    }
 
     let mut handle_pen_event = false;
     let mut propagation = glib::Propagation::Proceed;
@@ -135,8 +135,7 @@ pub(crate) fn handle_pointer_controller_event(
             pen_state = PenState::Up;
             handle_pen_event = true;
         }
-        // We early-returned when detecting touch input and touch-drawing is not enabled,
-        // so it is fine to always handle it here.
+        // Touch contacts reach this handler only after passing the wrapper's input filter.
         gdk::EventType::TouchBegin => {
             pen_state = PenState::Down;
             handle_pen_event = true;
@@ -149,15 +148,14 @@ pub(crate) fn handle_pointer_controller_event(
             pen_state = PenState::Up;
             handle_pen_event = true;
         }
-        gdk::EventType::TouchCancel => {
-            pen_state = PenState::Up;
-            handle_pen_event = true;
-        }
         _ => {}
     };
 
     if handle_pen_event {
         let Some(elements) = retrieve_pointer_elements(canvas, now, event, backlog_policy) else {
+            if gdk_event_type == gdk::EventType::TouchEnd {
+                cancel_touch_stroke(canvas);
+            }
             return (glib::Propagation::Proceed, pen_state);
         };
         let modifier_keys = retrieve_modifier_keys(event.modifier_state());
@@ -299,24 +297,149 @@ fn trace_gdk_event(event: &gdk::Event) {
     );
 }
 
-/// Returns true if input should be rejected
-pub(crate) fn reject_pointer_input(event: &gdk::Event, touch_drawing: bool) -> bool {
-    if touch_drawing {
-        if event.device().unwrap().num_touches() > 1 {
-            return true;
+pub(crate) fn is_touch_pointer_event(event: &gdk::Event) -> bool {
+    touch_phase(event.event_type()).is_some() || event.is_pointer_emulated()
+}
+
+fn touch_phase(event_type: gdk::EventType) -> Option<TouchPhase> {
+    match event_type {
+        gdk::EventType::TouchBegin => Some(TouchPhase::Begin),
+        gdk::EventType::TouchUpdate => Some(TouchPhase::Update),
+        gdk::EventType::TouchEnd => Some(TouchPhase::End),
+        gdk::EventType::TouchCancel => Some(TouchPhase::Cancel),
+        _ => None,
+    }
+}
+
+impl RnCanvas {
+    pub(crate) fn touch_controller(&self) -> EventControllerLegacy {
+        let controller = EventControllerLegacy::builder()
+            .name("canvas-touch-capture")
+            .propagation_phase(PropagationPhase::Capture)
+            .build();
+        let pen_state = Cell::new(PenState::Up);
+        controller.connect_event(clone!(
+            #[weak(rename_to=canvas)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, event| {
+                let phase = touch_phase(event.event_type());
+                let emulated = event.is_pointer_emulated();
+                if phase.is_none() && !emulated {
+                    return glib::Propagation::Proceed;
+                }
+
+                let requested = canvas.requested_touch_mode();
+                let mode = canvas.imp().touch_router.borrow().mode(requested);
+                let Some(phase) = phase else {
+                    return if mode != TouchMode::Navigate {
+                        glib::Propagation::Stop
+                    } else {
+                        glib::Propagation::Proceed
+                    };
+                };
+                let sequence = event.event_sequence().as_ptr() as usize;
+                let position = event.position();
+                let inside = phase == TouchPhase::Begin
+                    && position
+                        .and_then(|(x, y)| touch_canvas_position(&canvas, event, x, y))
+                        .is_some_and(|point| {
+                            if mode == TouchMode::Single {
+                                canvas.writing_region().contains_point(&point)
+                            } else {
+                                canvas.visible_touch_bounds().contains_point(&point)
+                            }
+                        });
+                let route = canvas.imp().touch_router.borrow_mut().route(
+                    sequence, phase, requested, inside,
+                );
+
+                trace!(sequence, ?phase, ?position, ?route, emulated, "Canvas touch");
+                match route {
+                    TouchRoute::Native => return glib::Propagation::Proceed,
+                    TouchRoute::Ignore => {}
+                    TouchRoute::Ink(TouchMode::Multi) => {
+                        canvas.handle_multibrush_event(event, sequence, phase);
+                    }
+                    TouchRoute::Ink(_) if phase == TouchPhase::Cancel => {
+                        pen_state.set(PenState::Up);
+                        cancel_touch_stroke(&canvas);
+                    }
+                    TouchRoute::Ink(_) => {
+                        let (_, next_state) = handle_pointer_controller_event(
+                            &canvas, event, pen_state.get(),
+                        );
+                        pen_state.set(next_state);
+                    }
+                }
+
+                if phase != TouchPhase::Update {
+                    canvas.queue_draw();
+                }
+                glib::Propagation::Stop
+            }
+        ));
+        controller
+    }
+
+    pub(super) fn requested_touch_mode(&self) -> TouchMode {
+        if !self.touch_drawing() {
+            return TouchMode::Navigate;
         }
-    } else {
-        let event_type = event.event_type();
-        if event.is_pointer_emulated()
-            || event_type == gdk::EventType::TouchBegin
-            || event_type == gdk::EventType::TouchUpdate
-            || event_type == gdk::EventType::TouchEnd
-            || event_type == gdk::EventType::TouchCancel
+        if self
+            .root()
+            .and_downcast::<RnAppWindow>()
+            .is_some_and(|window| window.allow_multitouch())
+            && self.engine_ref().current_pen_style_w_override() == PenStyle::Brush
         {
-            return true;
+            TouchMode::Multi
+        } else {
+            TouchMode::Single
         }
     }
-    false
+
+    pub(super) fn writing_region(&self) -> graphene::Rect {
+        let bounds = self.visible_touch_bounds();
+        let width = (bounds.width() * 0.8).min(480.0);
+        let height = (bounds.height() * 0.5).min(180.0);
+        graphene::Rect::new(
+            bounds.x() + (bounds.width() - width) * 0.5,
+            bounds.y() + (bounds.height() - height) * 0.5,
+            width,
+            height,
+        )
+    }
+
+    fn visible_touch_bounds(&self) -> graphene::Rect {
+        let canvas = graphene::Rect::new(0.0, 0.0, self.width() as f32, self.height() as f32);
+        self.parent()
+            .and_then(|viewport| viewport.compute_bounds(self))
+            .and_then(|viewport| canvas.intersection(&viewport))
+            .unwrap_or(canvas)
+    }
+}
+
+fn cancel_touch_stroke(canvas: &RnCanvas) {
+    canvas.enable_drawing_cursor(false);
+    let (_, flags) = canvas.engine_mut().handle_pen_event(
+        PenEvent::Cancel, None, Instant::now(),
+    );
+    canvas.emit_handle_widget_flags(flags);
+}
+
+fn touch_canvas_position(
+    canvas: &RnCanvas,
+    event: &gdk::Event,
+    x: f64,
+    y: f64,
+) -> Option<graphene::Point> {
+    let native = Native::for_surface(&event.surface()?)?;
+    let (surface_x, surface_y) = native.surface_transform();
+    native.compute_point(
+        canvas,
+        &graphene::Point::new((x - surface_x) as f32, (y - surface_y) as f32),
+    )
 }
 
 fn event_is_stylus(event: &gdk::Event) -> bool {
@@ -324,7 +447,7 @@ fn event_is_stylus(event: &gdk::Event) -> bool {
     event.device_tool().is_some()
 }
 
-fn retrieve_pointer_elements(
+pub(super) fn retrieve_pointer_elements(
     canvas: &RnCanvas,
     now: Instant,
     event: &gdk::Event,

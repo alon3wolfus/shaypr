@@ -2,10 +2,12 @@
 mod canvaslayout;
 pub(crate) mod imexport;
 mod input;
+mod multibrush;
+mod touch;
 
 // Re-exports
 pub(crate) use canvaslayout::RnCanvasLayout;
-pub(crate) use input::reject_pointer_input;
+pub(crate) use input::is_touch_pointer_event;
 
 // Imports
 use crate::boxed::WidgetFlagsBoxed;
@@ -70,6 +72,8 @@ mod imp {
         pub(crate) drawing_cursor: RefCell<gdk::Cursor>,
         pub(crate) invisible_cursor: RefCell<gdk::Cursor>,
         pub(crate) pointer_controller: EventControllerLegacy,
+        pub(super) touch_router: RefCell<touch::TouchRouter<usize>>,
+        pub(super) multi_brush: RefCell<multibrush::MultiBrush>,
         pub(crate) key_controller: EventControllerKey,
         pub(crate) key_controller_im_context: IMMulticontext,
         pub(crate) drop_target: DropTarget,
@@ -165,6 +169,8 @@ mod imp {
                 drawing_cursor_icon_name: RefCell::new(drawing_cursor_icon_name),
                 invisible_cursor: RefCell::new(invisible_cursor),
                 pointer_controller,
+                touch_router: RefCell::default(),
+                multi_brush: RefCell::default(),
                 key_controller,
                 key_controller_im_context,
                 drop_target,
@@ -386,6 +392,7 @@ mod imp {
                     let touch_drawing: bool =
                         value.get().expect("The value needs to be of type `bool`");
                     self.touch_drawing.replace(touch_drawing);
+                    obj.queue_draw();
                 }
                 "show-drawing-cursor" => {
                     let show_drawing_cursor: bool =
@@ -483,9 +490,18 @@ mod imp {
                 snapshot.push_clip(&graphene::Rect::from_p2d_aabb(clip_bounds));
 
                 // Draw the entire engine
-                self.engine
-                    .borrow()
-                    .draw_to_gtk_snapshot(snapshot, obj.bounds())?;
+                let engine = self.engine.borrow();
+                engine.draw_to_gtk_snapshot(snapshot, obj.bounds())?;
+                self.multi_brush.borrow().draw(snapshot, &engine)?;
+
+                if self.touch_router.borrow().mode(obj.requested_touch_mode()) == touch::TouchMode::Single {
+                    let border = gtk4::gsk::RoundedRect::from_rect(obj.writing_region(), 8.0);
+                    snapshot.append_border(
+                        &border,
+                        &[1.0; 4],
+                        &[gdk::RGBA::new(0.28, 0.48, 0.83, 0.45); 4],
+                    );
+                }
 
                 // pop the clip
                 snapshot.pop();
@@ -512,6 +528,9 @@ mod imp {
                 #[upgrade_or]
                 glib::Propagation::Proceed,
                 move |_, event| {
+                    if super::input::is_touch_pointer_event(event) {
+                        return glib::Propagation::Proceed;
+                    }
                     let (propagation, new_state) = super::input::handle_pointer_controller_event(
                         &canvas,
                         event,
