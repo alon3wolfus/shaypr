@@ -136,6 +136,17 @@ mod imp {
             appwindow.init();
             if let Some(settings) = self.obj().app_settings() {
                 super::touchsetup::apply_accent(&appwindow, &settings.string("editor-accent"));
+                let shape = gio::SimpleAction::new_stateful(
+                    "hold-to-shape", None, &settings.boolean("hold-to-shape").to_variant(),
+                );
+                shape.connect_change_state(move |action, state| {
+                    if let Some(state) = state.and_then(|value| value.get::<bool>())
+                        && settings.set_boolean("hold-to-shape", state).is_ok()
+                    {
+                        action.set_state(&state.to_variant());
+                    }
+                });
+                appwindow.add_action(&shape);
             }
             let relocate = gio::SimpleAction::new("relocate-writing-region", None);
             relocate.connect_activate(clone!(

@@ -40,6 +40,8 @@ mod imp {
         #[template_child]
         pub(crate) files_scroller: TemplateChild<ScrolledWindow>,
         #[template_child]
+        pub(crate) files_search: TemplateChild<gtk4::SearchEntry>,
+        #[template_child]
         pub(crate) files_listview: TemplateChild<ListView>,
         #[template_child]
         pub(crate) active_workspace_name_label: TemplateChild<Label>,
@@ -67,6 +69,7 @@ mod imp {
                 dir_box: TemplateChild::<gtk4::Box>::default(),
                 corner_filler: TemplateChild::<Separator>::default(),
                 files_scroller: TemplateChild::<ScrolledWindow>::default(),
+                files_search: TemplateChild::default(),
                 files_listview: TemplateChild::<ListView>::default(),
                 active_workspace_name_label: TemplateChild::<Label>::default(),
                 active_workspace_dir_label: TemplateChild::<Label>::default(),
@@ -233,23 +236,43 @@ impl RnWorkspaceBrowser {
         let notes_sorter = create_notes_sorter();
         let files_sorter = create_files_sorter();
 
+        let query = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+        let search_filter = CustomFilter::new({
+            let query = query.clone();
+            move |item| {
+                let query = query.borrow();
+                query.is_empty() || item.downcast_ref::<gio::FileInfo>().is_some_and(|info| {
+                    info.display_name().to_lowercase().contains(query.as_str())
+                })
+            }
+        });
+        imp.files_search.connect_search_changed(clone!(
+            #[weak]
+            search_filter,
+            move |entry| {
+                *query.borrow_mut() = entry.text().trim().to_lowercase();
+                search_filter.changed(FilterChange::Different);
+            }
+        ));
+        let searched_files = FilterListModel::new(Some(imp.dir_list.clone()), Some(search_filter));
+
         let folders_list_model = SortListModel::new(
             Some(FilterListModel::new(
-                Some(imp.dir_list.clone()),
+                Some(searched_files.clone()),
                 Some(folders_filter.clone()),
             )),
             Some(folders_sorter.clone()),
         );
         let notes_list_model = SortListModel::new(
             Some(FilterListModel::new(
-                Some(imp.dir_list.clone()),
+                Some(searched_files.clone()),
                 Some(notes_filter.clone()),
             )),
             Some(notes_sorter.clone()),
         );
         let files_list_model = SortListModel::new(
             Some(FilterListModel::new(
-                Some(imp.dir_list.clone()),
+                Some(searched_files.clone()),
                 Some(files_filter.clone()),
             )),
             Some(files_sorter.clone()),

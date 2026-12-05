@@ -171,6 +171,7 @@
     </key>
     <key name="display-name" type="s"><default>''</default></key>
     <key name="default-save-folder" type="s"><default>''</default></key>
+    <key name="hold-to-shape" type="b"><default>false</default></key>
     <key name="editor-accent" type="s"><default>'indigo'</default></key>
     <key name="toolbar-setup-complete" type="b">
       <default>false</default>

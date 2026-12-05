@@ -46,6 +46,11 @@
             <attribute name="action">win.allow-multitouch</attribute>
           </item>
           <item>
+            <attribute name="label" translatable="yes">Hold to Snap Shapes</attribute>
+            <attribute name="toggle"/>
+            <attribute name="action">win.hold-to-shape</attribute>
+          </item>
+          <item>
             <attribute name="label" translatable="yes">_Calibrate Touch Writing…</attribute>
             <attribute name="action">win.calibrate-touch</attribute>
           </item>

@@ -11,7 +11,7 @@ use crate::{Drawable, DrawableOnDoc, Engine, WidgetFlags};
 use p2d::bounding_volume::{Aabb, BoundingVolume};
 use piet::RenderContext;
 use rnote_compose::Constraints;
-use rnote_compose::Style;
+use rnote_compose::{PenPath, Style};
 use rnote_compose::builders::buildable::{Buildable, BuilderCreator, BuilderProgress};
 use rnote_compose::builders::{
     PenPathBuilderType, PenPathCurvedBuilder, PenPathModeledBuilder, PenPathSimpleBuilder,
@@ -374,6 +374,66 @@ impl Brush {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+enum HeldShape {
+    Line { start: Element },
+    Circle { center: na::Vector2<f64>, radius: f64, handle_radius: f64 },
+}
+
+impl HeldShape {
+    fn fit(samples: &[Element], zoom: f64) -> Option<Self> {
+        let first = *samples.first()?;
+        let last = *samples.last()?;
+        if samples.len() < 6 {
+            return None;
+        }
+
+        let span = last.pos - first.pos;
+        let length = span.norm();
+        let path_length: f64 = samples.windows(2)
+            .map(|pair| (pair[1].pos - pair[0].pos).norm()).sum();
+        if length * zoom >= 30.0 && path_length <= length * 1.18 {
+            let tolerance = (length * 0.075).max(3.0 / zoom);
+            if samples.iter().all(|point| {
+                let offset = point.pos - first.pos;
+                (span.x * offset.y - span.y * offset.x).abs() <= tolerance * length
+            }) {
+                return Some(Self::Line { start: first });
+            }
+        }
+
+        let (min, max) = samples.iter().fold((first.pos, first.pos), |(min, max), point| {
+            (min.inf(&point.pos), max.sup(&point.pos))
+        });
+        let size = max - min;
+        let radius = (size.x + size.y) * 0.25;
+        let center = (min + max) * 0.5;
+        let handle_radius = (last.pos - center).norm();
+        if radius * zoom < 14.0 || size.x.min(size.y) < size.x.max(size.y) * 0.74
+            || length > radius * 0.7 || path_length < 4.4 * radius
+        {
+            return None;
+        }
+        let error = samples.iter().map(|point| ((point.pos - center).norm() - radius).abs()).sum::<f64>()
+            / samples.len() as f64;
+        (error <= radius * 0.18).then_some(Self::Circle { center, radius, handle_radius })
+    }
+
+    fn path(self, endpoint: Element) -> PenPath {
+        match self {
+            Self::Line { start } => PenPath::new_w_segments(start, [Segment::LineTo { end: endpoint }]),
+            Self::Circle { center, radius, handle_radius } => {
+                let radius = (radius + (endpoint.pos - center).norm() - handle_radius).max(1.0);
+                let point = |index: usize| {
+                    let angle = std::f64::consts::TAU * index as f64 / 64.0;
+                    Element::new(center + na::vector![angle.cos(), angle.sin()] * radius, endpoint.pressure)
+                };
+                PenPath::new_w_segments(point(0), (1..=64).map(|index| Segment::LineTo { end: point(index) }))
+            }
+        }
+    }
+}
+
 /// An in-progress brush stroke owned by one touch contact.
 ///
 /// Keep this outside the stroke store until the contact ends so undo and saving
@@ -384,11 +444,20 @@ pub struct TouchBrushStroke {
     stroke: BrushStroke,
     layer: StrokeLayer,
     last_element: Element,
+    samples: Option<Vec<Element>>,
+    shape: Option<HeldShape>,
 }
 
 impl TouchBrushStroke {
     pub fn update(&mut self, element: Element, now: Instant) {
         self.last_element = element;
+        if let Some(shape) = self.shape {
+            self.stroke.path = shape.path(element);
+            return;
+        }
+        if let Some(samples) = self.samples.as_mut() {
+            samples.push(element);
+        }
         self.push(
             PenEvent::Down {
                 element,
@@ -396,6 +465,16 @@ impl TouchBrushStroke {
             },
             now,
         );
+    }
+
+    pub fn snap_held_shape(&mut self, zoom: f64) -> bool {
+        let Some(shape) = self.samples.as_deref().and_then(|samples| HeldShape::fit(samples, zoom)) else {
+            return false;
+        };
+        self.stroke.path = shape.path(self.last_element);
+        self.shape = Some(shape);
+        self.samples = None;
+        true
     }
 
     fn push(&mut self, event: PenEvent, now: Instant) {
@@ -413,6 +492,9 @@ impl TouchBrushStroke {
 impl DrawableOnDoc for TouchBrushStroke {
     fn bounds_on_doc(&self, view: &EngineView) -> Option<Aabb> {
         let bounds = self.stroke.bounds();
+        if self.shape.is_some() {
+            return Some(bounds);
+        }
         Some(
             self.path_builder
                 .bounds(&self.stroke.style, view.camera.total_zoom())
@@ -426,14 +508,15 @@ impl DrawableOnDoc for TouchBrushStroke {
         view: &EngineView,
     ) -> anyhow::Result<()> {
         self.stroke.draw(cx, view.camera.image_scale())?;
-        self.path_builder
-            .draw_styled(cx, &self.stroke.style, view.camera.total_zoom());
+        if self.shape.is_none() {
+            self.path_builder.draw_styled(cx, &self.stroke.style, view.camera.total_zoom());
+        }
         Ok(())
     }
 }
 
 impl Engine {
-    pub fn begin_touch_brush(&self, element: Element, now: Instant) -> Option<TouchBrushStroke> {
+    pub fn begin_touch_brush(&self, element: Element, now: Instant, shape_assist: bool) -> Option<TouchBrushStroke> {
         if element.filter_by_bounds(self.document.bounds().loosened(Brush::INPUT_OVERSHOOT)) {
             return None;
         }
@@ -445,6 +528,8 @@ impl Engine {
             stroke: BrushStroke::new(element, config.style_for_current_options()),
             layer: config.layer_for_current_options(),
             last_element: element,
+            samples: shape_assist.then(|| vec![element]),
+            shape: None,
         })
     }
 
@@ -454,13 +539,15 @@ impl Engine {
         element: Option<Element>,
         now: Instant,
     ) -> WidgetFlags {
-        touch.push(
-            PenEvent::Up {
-                element: element.unwrap_or(touch.last_element),
+        let endpoint = element.unwrap_or(touch.last_element);
+        if let Some(shape) = touch.shape {
+            touch.stroke.path = shape.path(endpoint);
+        } else {
+            touch.push(PenEvent::Up {
+                element: endpoint,
                 modifier_keys: Default::default(),
-            },
-            now,
-        );
+            }, now);
+        }
         let key = self
             .store
             .insert_stroke(Stroke::BrushStroke(touch.stroke), Some(touch.layer));
@@ -511,14 +598,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn fits_held_lines_and_closed_circles_without_snapping_a_zigzag() {
+        let element = |x, y| Element::new(na::vector![x, y], Element::PRESSURE_DEFAULT);
+        let line: Vec<_> = (0..10).map(|i| element(i as f64 * 12.0, (i % 3) as f64)).collect();
+        let zigzag: Vec<_> = (0..10).map(|i| element(i as f64 * 12.0, (i % 2) as f64 * 35.0)).collect();
+        let circle: Vec<_> = (0..=32).map(|i| {
+            let angle = std::f64::consts::TAU * i as f64 / 32.0;
+            element(angle.cos() * 35.0, angle.sin() * 34.0)
+        }).collect();
+        assert!(matches!(HeldShape::fit(&line, 1.0), Some(HeldShape::Line { .. })));
+        assert!(matches!(HeldShape::fit(&circle, 1.0), Some(HeldShape::Circle { .. })));
+        assert!(HeldShape::fit(&zigzag, 1.0).is_none());
+    }
+
+    #[test]
     fn concurrent_contacts_commit_separate_brush_paths() {
         let mut engine = Engine::default();
         engine.config.write().pens_config.brush_config.builder_type = PenPathBuilderType::Simple;
         let now = Instant::now();
         let element = |x, y| Element::new(na::vector![x, y], Element::PRESSURE_DEFAULT);
 
-        let mut first = engine.begin_touch_brush(element(25.0, 30.0), now).unwrap();
-        let mut second = engine.begin_touch_brush(element(150.0, 45.0), now).unwrap();
+        let mut first = engine.begin_touch_brush(element(25.0, 30.0), now, false).unwrap();
+        let mut second = engine.begin_touch_brush(element(150.0, 45.0), now, false).unwrap();
         first.update(element(25.0, 60.0), now);
         second.update(element(150.0, 65.0), now);
         assert!(engine.store.stroke_keys_unordered().is_empty());

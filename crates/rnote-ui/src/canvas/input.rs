@@ -424,7 +424,15 @@ impl RnCanvas {
                     TouchRoute::Native => return glib::Propagation::Proceed,
                     TouchRoute::Ignore => {}
                     TouchRoute::Ink(TouchMode::Multi) => {
-                        canvas.handle_multibrush_event(event, sequence, phase);
+                        canvas.handle_multibrush_event(event, sequence, phase, false);
+                    }
+                    TouchRoute::Ink(TouchMode::Single)
+                        if canvas.imp().multi_brush.borrow().contains(sequence)
+                            || (phase == TouchPhase::Begin
+                                && canvas.shape_assist_enabled()
+                                && canvas.engine_ref().current_pen_style_w_override() == PenStyle::Brush) =>
+                    {
+                        canvas.handle_multibrush_event(event, sequence, phase, reject_endpoint);
                     }
                     TouchRoute::Ink(_) if phase == TouchPhase::Cancel || reject_endpoint => {
                         pen_state.set(PenState::Up);
