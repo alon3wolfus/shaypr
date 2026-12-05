@@ -13,13 +13,20 @@ struct Sample {
 }
 
 pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
-    let dialog = adw::AlertDialog::new(
-        Some(&gettext("Set up Scriptum")),
-        Some(&gettext(
-            "Choose your writing hand. Rest your palm in the sample area and write a short stroke inside the blue strip. Then choose your toolbar.",
-        )),
-    );
-    let fields = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    let editor = AdwApplicationWindowExt::content(window);
+    let fields = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+    fields.set_margin_top(20);
+    fields.set_margin_bottom(16);
+    fields.set_margin_start(24);
+    fields.set_margin_end(24);
+    let title = gtk4::Label::new(Some(&gettext("Set up Scriptum")));
+    title.add_css_class("title-1");
+    fields.append(&title);
+    let instructions = gtk4::Label::new(Some(&gettext(
+        "Choose your writing hand. Write inside the blue guide and rest your palm anywhere in the large sample area.",
+    )));
+    instructions.set_wrap(true);
+    fields.append(&instructions);
     let hand_buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 16);
     let left = gtk4::CheckButton::with_label(&gettext("Left-handed"));
     let right = gtk4::CheckButton::with_label(&gettext("Right-handed"));
@@ -33,14 +40,21 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
     status.set_wrap(true);
 
     let pad = gtk4::DrawingArea::builder()
-        .content_width(390)
-        .content_height(230)
+        .hexpand(true)
+        .vexpand(true)
+        .content_height(240)
         .build();
     let sample = Rc::new(RefCell::new(Sample::default()));
     let preview = sample.clone();
+    let preview_hand = right.clone();
+    right.connect_toggled(clone!(#[weak] pad, move |_| pad.queue_draw()));
     pad.set_draw_func(move |_, context, width, height| {
+        context.set_source_rgba(0.30, 0.43, 0.65, 0.09);
+        context.rectangle(0.0, 0.0, f64::from(width), f64::from(height));
+        let _ = context.fill();
+        let guide_x = if preview_hand.is_active() { 0.08 } else { 0.52 };
         context.set_source_rgba(0.25, 0.46, 0.85, 0.24);
-        context.rectangle(12.0, f64::from(height) * 0.3, f64::from(width) - 24.0, f64::from(height) * 0.4);
+        context.rectangle(f64::from(width) * guide_x, f64::from(height) * 0.30, f64::from(width) * 0.40, f64::from(height) * 0.32);
         let _ = context.fill();
         context.set_source_rgba(0.16, 0.39, 0.8, 0.95);
         for point in &preview.borrow().ink {
@@ -51,7 +65,7 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
     });
     fields.append(&pad);
     fields.append(&status);
-    dialog.set_extra_child(Some(&fields));
+
 
     let controller = gtk4::EventControllerLegacy::new();
     controller.connect_event(clone!(
@@ -61,6 +75,8 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
         sample,
         #[weak]
         status,
+        #[weak]
+        right,
         #[upgrade_or]
         gtk4::glib::Propagation::Proceed,
         move |_, event| {
@@ -85,8 +101,11 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
                 )
             }) {
                 let height = pad.height() as f32;
+                let width = pad.width() as f32;
+                let guide_x = if right.is_active() { 0.08 } else { 0.52 };
                 if phase == TouchBegin && state.tip.is_none()
-                    && point.y() >= height * 0.3 && point.y() <= height * 0.7
+                    && point.x() >= width * guide_x && point.x() <= width * (guide_x + 0.40)
+                    && point.y() >= height * 0.30 && point.y() <= height * 0.62
                 {
                     state.tip = Some(id);
                 }
@@ -116,29 +135,44 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
     ));
     pad.add_controller(controller);
 
-    dialog.add_response("simple", &gettext("Simple"));
-    dialog.add_response("advanced", &gettext("Advanced"));
-    dialog.set_default_response(Some("simple"));
-    dialog.set_close_response("simple");
-    dialog.connect_response(None, clone!(
-        #[weak]
-        window,
-        move |_, response| {
-            window.set_advanced_toolbar(response == "advanced");
-            window.set_righthanded(right.is_active());
-            if let Some((dx, dy)) = sample.borrow().nearest {
-                let width = (dx * 1.8 + 260.0).clamp(420.0, 760.0);
-                let height = (dy * 1.5 + 120.0).clamp(180.0, 320.0);
-                let _ = settings.set_double("writing-palm-offset-x", f64::from(dx));
-                let _ = settings.set_double("writing-palm-offset-y", f64::from(dy));
-                let _ = settings.set_double("writing-region-width", f64::from(width));
-                let _ = settings.set_double("writing-region-height", f64::from(height));
-            }
-            window.set_touch_drawing(true);
-            if let Err(error) = settings.set_boolean("toolbar-setup-complete", true) {
-                tracing::warn!(?error, "Failed to save setup");
-            }
+    let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
+    buttons.set_halign(gtk4::Align::Center);
+    for (label, advanced) in [(gettext("Simple"), false), (gettext("Advanced"), true)] {
+        let button = gtk4::Button::with_label(&label);
+        if !advanced {
+            button.add_css_class("suggested-action");
         }
-    ));
-    dialog.present(Some(window));
+        buttons.append(&button);
+        button.connect_clicked(clone!(
+            #[weak]
+            window,
+            #[weak]
+            right,
+            #[strong]
+            sample,
+            #[strong]
+            settings,
+            #[strong]
+            editor,
+            move |_| {
+                AdwApplicationWindowExt::set_content(&window, editor.as_ref());
+                window.set_advanced_toolbar(advanced);
+                window.set_righthanded(right.is_active());
+                if let Some((dx, dy)) = sample.borrow().nearest {
+                    let width = (dx * 1.8 + 260.0).clamp(420.0, 760.0);
+                    let height = (dy * 1.5 + 120.0).clamp(180.0, 320.0);
+                    let _ = settings.set_double("writing-palm-offset-x", f64::from(dx));
+                    let _ = settings.set_double("writing-palm-offset-y", f64::from(dy));
+                    let _ = settings.set_double("writing-region-width", f64::from(width));
+                    let _ = settings.set_double("writing-region-height", f64::from(height));
+                }
+                window.set_touch_drawing(true);
+                if let Err(error) = settings.set_boolean("toolbar-setup-complete", true) {
+                    tracing::warn!(?error, "Failed to save setup");
+                }
+            }
+        ));
+    }
+    fields.append(&buttons);
+    AdwApplicationWindowExt::set_content(window, Some(&fields));
 }
