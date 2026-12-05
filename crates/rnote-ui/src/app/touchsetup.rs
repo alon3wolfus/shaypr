@@ -4,12 +4,33 @@ use gettextrs::gettext;
 use gtk4::{Native, gdk, gio, glib, glib::clone, graphene};
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
+#[derive(Clone, Copy)]
+struct Contact {
+    point: graphene::Point,
+    closest: Option<(f32, f32)>,
+}
+
 #[derive(Default)]
 struct Sample {
-    contacts: HashMap<usize, graphene::Point>,
+    contacts: HashMap<usize, Contact>,
     tip: Option<usize>,
-    nearest: Option<(f32, f32)>,
+    placements: Vec<(f32, f32)>,
     ink: Vec<graphene::Point>,
+}
+
+impl Sample {
+    fn measurements(&self) -> impl Iterator<Item = (f32, f32)> + '_ {
+        self.placements.iter().copied().chain(
+            self.contacts.values().filter_map(|contact| contact.closest),
+        )
+    }
+}
+
+fn palm_measurement(tip: graphene::Point, palm: graphene::Point, right_handed: bool) -> Option<(f32, f32)> {
+    let horizontal = (palm.x() - tip.x()) * if right_handed { 1.0 } else { -1.0 };
+    let vertical = (palm.y() - tip.y()).abs();
+    (horizontal >= 12.0 && horizontal.hypot(vertical) >= 18.0)
+        .then_some((horizontal, vertical))
 }
 
 pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
@@ -23,7 +44,7 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
     title.add_css_class("title-1");
     fields.append(&title);
     let instructions = gtk4::Label::new(Some(&gettext(
-        "Choose your writing hand. Write inside the blue guide and rest your palm anywhere in the large sample area.",
+        "Choose your writing hand. Write inside the blue guide. Lift and rest your palm in a few natural positions as you write.",
     )));
     instructions.set_wrap(true);
     fields.append(&instructions);
@@ -47,7 +68,19 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
     let sample = Rc::new(RefCell::new(Sample::default()));
     let preview = sample.clone();
     let preview_hand = right.clone();
-    right.connect_toggled(clone!(#[weak] pad, move |_| pad.queue_draw()));
+    right.connect_toggled(clone!(
+        #[weak]
+        pad,
+        #[weak]
+        status,
+        #[strong]
+        sample,
+        move |_| {
+            *sample.borrow_mut() = Sample::default();
+            status.set_label(&gettext("Waiting for a separate palm contact"));
+            pad.queue_draw();
+        }
+    ));
     pad.set_draw_func(move |_, context, width, height| {
         context.set_source_rgba(0.30, 0.43, 0.65, 0.09);
         context.rectangle(0.0, 0.0, f64::from(width), f64::from(height));
@@ -88,7 +121,9 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
             let id = event.event_sequence().as_ptr() as usize;
             let mut state = sample.borrow_mut();
             if matches!(phase, TouchEnd | TouchCancel) {
-                state.contacts.remove(&id);
+                if let Some(measurement) = state.contacts.remove(&id).and_then(|contact| contact.closest) {
+                    state.placements.push(measurement);
+                }
                 if state.tip == Some(id) {
                     state.tip = None;
                 }
@@ -113,22 +148,24 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
                     state.ink.push(point);
                     pad.queue_draw();
                 }
-                state.contacts.insert(id, point);
+                state.contacts.entry(id).and_modify(|contact| contact.point = point)
+                    .or_insert(Contact { point, closest: None });
                 if let Some(tip_id) = state.tip
-                    && let Some(tip) = state.contacts.get(&tip_id)
+                    && let Some(tip) = state.contacts.get(&tip_id).map(|contact| contact.point)
                 {
-                    let nearest = state.contacts.iter()
-                        .filter(|(id, _)| **id != tip_id)
-                        .map(|(_, palm)| ((palm.x() - tip.x()).abs(), (palm.y() - tip.y()).abs()))
-                        .filter(|(dx, dy)| dx.hypot(*dy) >= 18.0)
-                        .chain(state.nearest)
-                        .min_by(|a, b| a.0.hypot(a.1).total_cmp(&b.0.hypot(b.1)));
-                    state.nearest = nearest;
-                    if let Some((dx, dy)) = nearest {
-                        status.set_label(&gettext("Palm contact measured"));
-                        tracing::trace!(dx, dy, "Measured writing tip to palm separation");
+                    for (&id, contact) in &mut state.contacts {
+                        if id != tip_id
+                            && let Some(measurement) = palm_measurement(tip, contact.point, right.is_active())
+                            && contact.closest.is_none_or(|previous| measurement.0 < previous.0)
+                        {
+                            contact.closest = Some(measurement);
+                        }
                     }
                 }
+            }
+            let count = state.measurements().count();
+            if count > 0 {
+                status.set_label(&format!("{} {}", gettext("Palm placements measured:"), count));
             }
             gtk4::glib::Propagation::Stop
         }
@@ -158,7 +195,7 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
                 AdwApplicationWindowExt::set_content(&window, editor.as_ref());
                 window.set_advanced_toolbar(advanced);
                 window.set_righthanded(right.is_active());
-                if let Some((dx, dy)) = sample.borrow().nearest {
+                if let Some((dx, dy)) = sample.borrow().measurements().min_by(|a, b| a.0.total_cmp(&b.0)) {
                     let width = (dx * 1.8 + 260.0).clamp(420.0, 760.0);
                     let height = (dy * 1.5 + 120.0).clamp(180.0, 320.0);
                     let _ = settings.set_double("writing-palm-offset-x", f64::from(dx));
@@ -175,4 +212,20 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
     }
     fields.append(&buttons);
     AdwApplicationWindowExt::set_content(window, Some(&fields));
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn records_palm_on_the_selected_side_and_distinguishes_closer_placements() {
+        let tip = graphene::Point::new(100.0, 60.0);
+        let far = graphene::Point::new(240.0, 100.0);
+        let near = graphene::Point::new(155.0, 85.0);
+        assert_eq!(palm_measurement(tip, far, true), Some((140.0, 40.0)));
+        assert_eq!(palm_measurement(tip, near, true), Some((55.0, 25.0)));
+        assert_eq!(palm_measurement(tip, far, false), None);
+    }
 }

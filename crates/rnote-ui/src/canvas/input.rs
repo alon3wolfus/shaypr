@@ -464,7 +464,7 @@ impl RnCanvas {
             )
         });
         let palm_side = if palm_offset > 0.0 {
-            (palm_offset * 0.65).clamp(35.0, 170.0)
+            (palm_offset - (palm_offset * 0.35).max(20.0)).clamp(10.0, 170.0)
         } else {
             125.0
         }.min(width * 0.5);
