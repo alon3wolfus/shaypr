@@ -74,6 +74,14 @@
                     <property name="orientation">horizontal</property>
                     <property name="valign">center</property>
                     <child>
+                      <object class="GtkButton" id="pin_note">
+                        <property name="icon-name">non-starred-symbolic</property>
+                        <property name="tooltip-text" translatable="yes">Pin or unpin selected note</property>
+                        <property name="sensitive">false</property>
+                        <style><class name="flat"/></style>
+                      </object>
+                    </child>
+                    <child>
                       <object class="GtkMenuButton" id="dir_controls_actions_menubutton">
                         <property name="direction">down</property>
                         <property name="icon_name">dir-actions-symbolic</property>

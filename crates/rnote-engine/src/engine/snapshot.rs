@@ -245,3 +245,41 @@ mod tests {
         assert_eq!(config.format.height(), 700.0);
     }
 }
+
+#[cfg(test)]
+mod pdf_history_checks {
+    use super::*;
+    use rnote_compose::penpath::Element;
+    use std::time::Instant;
+
+    #[test]
+    #[ignore = "explicit profiling workload"]
+    fn profile_undo_after_importing_eighty_pdf_pages() {
+        let pdf = cairo::PdfSurface::for_stream(210.0, 290.0, Vec::<u8>::new()).unwrap();
+        {
+            let context = cairo::Context::new(&pdf).unwrap();
+            context.set_font_size(14.0);
+            for page in 1..=80 {
+                context.move_to(20.0, 35.0);
+                context.show_text(&format!("Test page {page}")).unwrap();
+                context.show_page().unwrap();
+            }
+        }
+        let bytes = *pdf.finish_output_stream().unwrap().downcast::<Vec<u8>>().unwrap();
+        let mut engine = Engine::default();
+        let pages = futures::executor::block_on(engine.generate_pdf_pages_from_bytes(
+            bytes, na::vector![0.0, 0.0], None, None,
+        )).unwrap().unwrap();
+        assert_eq!(pages.len(), 80);
+        let _ = engine.import_generated_content(pages, true);
+        let now = Instant::now();
+        let tip = Element::new(na::vector![20.0, 40.0], Element::PRESSURE_DEFAULT);
+        let stroke = engine.begin_touch_brush(tip, now, false).unwrap();
+        let _ = engine.commit_touch_brush(stroke, None, now);
+        let before_undo = Instant::now();
+        let _ = engine.undo(before_undo);
+        let elapsed = before_undo.elapsed();
+        assert_eq!(engine.store.stroke_keys_unordered().len(), 80);
+        eprintln!("Undo engine work (80-page synthetic PDF): {elapsed:?}");
+    }
+}

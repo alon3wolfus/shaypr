@@ -169,6 +169,7 @@
       <default>0.0</default>
       <summary>Calibrated writing region height in logical pixels</summary>
     </key>
+    <key name="pinned-notes" type="as"><default>[]</default></key>
     <key name="display-name" type="s"><default>''</default></key>
     <key name="default-save-folder" type="s"><default>''</default></key>
     <key name="hold-to-shape" type="b"><default>false</default></key>

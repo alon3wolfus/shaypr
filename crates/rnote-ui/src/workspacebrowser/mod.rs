@@ -42,6 +42,8 @@ mod imp {
         #[template_child]
         pub(crate) files_search: TemplateChild<gtk4::SearchEntry>,
         #[template_child]
+        pub(crate) pin_note: TemplateChild<Button>,
+        #[template_child]
         pub(crate) files_listview: TemplateChild<ListView>,
         #[template_child]
         pub(crate) active_workspace_name_label: TemplateChild<Label>,
@@ -70,6 +72,7 @@ mod imp {
                 corner_filler: TemplateChild::<Separator>::default(),
                 files_scroller: TemplateChild::<ScrolledWindow>::default(),
                 files_search: TemplateChild::default(),
+                pin_note: TemplateChild::default(),
                 files_listview: TemplateChild::<ListView>::default(),
                 active_workspace_name_label: TemplateChild::<Label>::default(),
                 active_workspace_dir_label: TemplateChild::<Label>::default(),
@@ -233,7 +236,23 @@ impl RnWorkspaceBrowser {
         let notes_filter = create_notes_filter();
         let files_filter = create_files_filter();
         let folders_sorter = create_folders_sorter();
-        let notes_sorter = create_notes_sorter();
+        let note_pins = std::rc::Rc::new(std::cell::RefCell::new(
+            appwindow.app().app_settings().map(|settings| {
+                settings.strv("pinned-notes").iter().map(ToString::to_string).collect::<Vec<_>>()
+            }).unwrap_or_default(),
+        ));
+        let pin_sorter = CustomSorter::new({
+            let note_pins = note_pins.clone();
+            move |a, b| {
+                let pins = note_pins.borrow();
+                let pinned = |item: &glib::Object| note_uri(item)
+                    .is_some_and(|uri| pins.iter().any(|saved| saved == uri.as_str()));
+                pinned(b).cmp(&pinned(a)).into()
+            }
+        });
+        let notes_sorter = MultiSorter::new();
+        notes_sorter.append(pin_sorter.clone());
+        notes_sorter.append(create_human_numeric_sorter());
         let files_sorter = create_files_sorter();
 
         let query = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
@@ -286,6 +305,43 @@ impl RnWorkspaceBrowser {
             .set_model(Some(&SingleSelection::new(Some(FlattenListModel::new(
                 Some(combined_list),
             )))));
+
+        let update_pin_button = {
+            let button = imp.pin_note.get().downgrade();
+            let note_pins = note_pins.clone();
+            move |selection: &SingleSelection| {
+                let Some(button) = button.upgrade() else { return; };
+                let uri = selection.selected_item().as_ref().and_then(note_uri);
+                button.set_sensitive(uri.is_some());
+                let pinned = uri.is_some_and(|uri| note_pins.borrow().iter().any(|saved| saved == uri.as_str()));
+                button.set_icon_name(if pinned { "starred-symbolic" } else { "non-starred-symbolic" });
+            }
+        };
+        imp.list_selection_model.connect_selected_item_notify(update_pin_button.clone());
+        update_pin_button(&imp.list_selection_model);
+        imp.pin_note.connect_clicked(clone!(
+            #[weak(rename_to = selection)] imp.list_selection_model,
+            #[weak] appwindow,
+            move |_| {
+                let Some(uri) = selection.selected_item().as_ref().and_then(note_uri) else { return; };
+                {
+                    let mut pins = note_pins.borrow_mut();
+                    if let Some(index) = pins.iter().position(|saved| saved == uri.as_str()) {
+                        pins.remove(index);
+                    } else {
+                        pins.push(uri.to_string());
+                    }
+                    if let Some(settings) = appwindow.app().app_settings() {
+                        let values: Vec<_> = pins.iter().map(String::as_str).collect();
+                        if let Err(error) = settings.set_strv("pinned-notes", values) {
+                            warn!(?error, "Failed to save pinned notes");
+                        }
+                    }
+                }
+                pin_sorter.changed(SorterChange::Different);
+                update_pin_button(&selection);
+            }
+        ));
 
         imp.files_listview
             .get()
@@ -539,10 +595,13 @@ fn create_notes_filter() -> EveryFilter {
     every_filter
 }
 
-fn create_notes_sorter() -> MultiSorter {
-    let sorter = MultiSorter::default();
-    sorter.append(create_human_numeric_sorter());
-    sorter
+fn note_uri(item: &glib::Object) -> Option<glib::GString> {
+    let info = item.downcast_ref::<gio::FileInfo>()?;
+    let file = info.attribute_object("standard::file")?.downcast::<gio::File>().ok()?;
+    let basename = file.basename()?;
+    (info.file_type() != gio::FileType::Directory
+        && basename.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("rnote")))
+        .then(|| file.uri())
 }
 
 fn create_files_filter() -> EveryFilter {
@@ -625,4 +684,25 @@ fn create_human_numeric_sorter() -> CustomSorter {
 
         numeric_sort::cmp(first_display_name, second_display_name).into()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pinning_only_accepts_native_note_files() {
+        let info = gio::FileInfo::new();
+        info.set_file_type(gio::FileType::Regular);
+        let note = gio::File::for_uri("file:///tmp/lecture.RNOTE");
+        info.set_attribute_object("standard::file", &note);
+        assert_eq!(note_uri(info.upcast_ref()), Some(note.uri()));
+
+        info.set_file_type(gio::FileType::Directory);
+        assert_eq!(note_uri(info.upcast_ref()), None);
+
+        info.set_file_type(gio::FileType::Regular);
+        info.set_attribute_object("standard::file", &gio::File::for_uri("file:///tmp/lecture.pdf"));
+        assert_eq!(note_uri(info.upcast_ref()), None);
+    }
 }

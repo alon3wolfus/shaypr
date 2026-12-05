@@ -3,13 +3,13 @@
 - [x] ~~Prevent palm contact from stretching an active stroke.~~
 - [x] ~~Give the editor and first-run setup a distinctive visual style.~~
 - [x] ~~Add optional display name, default save folder, and Skip setup.~~
-- [ ] Test the changes, push them, and reopen with a clean first-run profile.
+- [x] ~~Test the polish and touch changes, push them, and reopen with a clean first-run profile.~~
 
 ## Still open from the earlier backlog
 
 - [ ] Verify palm calibration and multitouch on the Latitude.
 - [ ] Preserve original text/OCR and avoid unnecessary growth in annotated PDF exports.
-- [ ] Profile undo on long PDF documents.
+- [x] ~~Profile undo on long PDF documents.~~ An 80-page synthetic PDF took about 2.1 ms in the engine undo call; asynchronous rendering is outside that measurement.
 - [x] ~~Verify that page settings survive save and reopen.~~
 - [x] ~~Add front/back stacking controls for selected objects.~~
 
@@ -21,7 +21,8 @@
 
 ### Local notebook features inspired by iPad Notes
 
-- [ ] Add local folders, pinned notes, recent notes, and sort controls. [Folders and pinning](https://support.apple.com/en-hk/guide/ipad/ipadc44c8c4a/ipados)
+- [x] ~~Add persistent pins for notes in the current folder.~~
+- [ ] Add local folders, recent notes, and sort controls. [Folders and pinning](https://support.apple.com/en-hk/guide/ipad/ipadc44c8c4a/ipados)
 - [ ] Add tags, tag filtering, and saved searches using tags, dates, and attachment types. [Tags](https://support.apple.com/en-gb/guide/ipad/ipadf688557f/26/ipados/26) · [Smart Folders](https://support.apple.com/en-gb/guide/ipad/ipad0a267d6e/ipados)
 - [x] ~~Add quick filename search in the notebook browser.~~
 - [ ] Index note names and typed text locally. Evaluate offline OCR for scanned pages and handwriting search as separate work. [Handwriting](https://support.apple.com/guide/ipad/add-drawings-and-handwriting-ipada87a6078/ipados)
