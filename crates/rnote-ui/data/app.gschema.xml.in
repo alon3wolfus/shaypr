@@ -146,7 +146,7 @@
       <summary>respect borders when pasting</summary>
     </key>
     <key name="touch-drawing" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>enable drawing with touch input</summary>
     </key>
     <key name="allow-multitouch" type="b">

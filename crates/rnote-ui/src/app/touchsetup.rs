@@ -112,8 +112,8 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
                 };
                 let _ = settings.set_double("writing-region-width", f64::from(width));
                 let _ = settings.set_double("writing-region-height", f64::from(height));
-                window.set_touch_drawing(true);
             }
+            window.set_touch_drawing(true);
             if let Err(error) = settings.set_boolean("toolbar-setup-complete", true) {
                 tracing::warn!(?error, "Failed to save setup");
             }
