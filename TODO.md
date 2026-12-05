@@ -27,7 +27,7 @@ The reference checkout is [`rnote-upstream/`](rnote-upstream/) at v0.14.2, commi
 - [ ] Compare region-only filtering with position, timing, and motion for ambiguous contacts inside the region. Try provisional ink for ambiguous starts and use contact size only if live data is available and helps. Measure false marks, missed starts, clipped strokes, and ink delay. [Touch filtering research](https://robertxiao.ca/pubs/2014_CHI_Palm-Rejection.pdf)
 - [ ] Compare startup time, idle memory, and input-to-ink latency with stock Rnote on the Latitude. Revisit toolkit or platform-specific input options if testing shows a limitation. See [the toolkit notes](readme.md#language-and-toolkit).
 
-- [x] Release the writing region after three seconds without a writing stroke. Allow the next stroke anywhere visible.
+- [x] Release the writing region 650 ms after a stroke and accept plausible next-line starts sooner based on handedness. Allow the next stroke anywhere visible.
 - [x] Add plain and ruled paged paper presets to the canvas menu.
 
 ## 3. Improve PDF annotation

@@ -16,12 +16,25 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
     let dialog = adw::AlertDialog::new(
         Some(&gettext("Set up Scriptum")),
         Some(&gettext(
-            "Rest your palm naturally and write a short sample in the marked strip. Then choose your toolbar. You can continue without calibrating.",
+            "Choose your writing hand. Rest your palm in the sample area and write a short stroke inside the blue strip. Then choose your toolbar.",
         )),
     );
+    let fields = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    let hand_buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 16);
+    let left = gtk4::CheckButton::with_label(&gettext("Left-handed"));
+    let right = gtk4::CheckButton::with_label(&gettext("Right-handed"));
+    right.set_group(Some(&left));
+    right.set_active(window.righthanded());
+    left.set_active(!window.righthanded());
+    hand_buttons.append(&left);
+    hand_buttons.append(&right);
+    fields.append(&hand_buttons);
+    let status = gtk4::Label::new(Some(&gettext("Waiting for a separate palm contact")));
+    status.set_wrap(true);
+
     let pad = gtk4::DrawingArea::builder()
-        .content_width(320)
-        .content_height(132)
+        .content_width(390)
+        .content_height(230)
         .build();
     let sample = Rc::new(RefCell::new(Sample::default()));
     let preview = sample.clone();
@@ -36,7 +49,9 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
         }
         let _ = context.fill();
     });
-    dialog.set_extra_child(Some(&pad));
+    fields.append(&pad);
+    fields.append(&status);
+    dialog.set_extra_child(Some(&fields));
 
     let controller = gtk4::EventControllerLegacy::new();
     controller.connect_event(clone!(
@@ -44,6 +59,8 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
         pad,
         #[strong]
         sample,
+        #[weak]
+        status,
         #[upgrade_or]
         gtk4::glib::Propagation::Proceed,
         move |_, event| {
@@ -88,6 +105,10 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
                         .chain(state.nearest)
                         .min_by(|a, b| a.0.hypot(a.1).total_cmp(&b.0.hypot(b.1)));
                     state.nearest = nearest;
+                    if let Some((dx, dy)) = nearest {
+                        status.set_label(&gettext("Palm contact measured"));
+                        tracing::trace!(dx, dy, "Measured writing tip to palm separation");
+                    }
                 }
             }
             gtk4::glib::Propagation::Stop
@@ -104,12 +125,12 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
         window,
         move |_, response| {
             window.set_advanced_toolbar(response == "advanced");
+            window.set_righthanded(right.is_active());
             if let Some((dx, dy)) = sample.borrow().nearest {
-                let (width, height) = if dy >= dx * 0.5 {
-                    (360.0, (dy * 1.5).clamp(24.0, 148.0))
-                } else {
-                    ((dx * 1.5).clamp(30.0, 360.0), 88.0)
-                };
+                let width = (dx * 1.8 + 260.0).clamp(420.0, 760.0);
+                let height = (dy * 1.5 + 120.0).clamp(180.0, 320.0);
+                let _ = settings.set_double("writing-palm-offset-x", f64::from(dx));
+                let _ = settings.set_double("writing-palm-offset-y", f64::from(dy));
                 let _ = settings.set_double("writing-region-width", f64::from(width));
                 let _ = settings.set_double("writing-region-height", f64::from(height));
             }

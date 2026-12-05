@@ -169,3 +169,18 @@ mod tests {
         );
     }
 }
+
+
+pub(super) fn is_next_line(dx: f32, dy: f32, right_handed: bool) -> bool {
+    let away_from_palm = if right_handed { -dx } else { dx };
+    away_from_palm >= 80.0 && (12.0..=220.0).contains(&dy)
+}
+
+#[test]
+fn newline_jump_mirrors_for_left_and_right_handed_writing() {
+    assert!(is_next_line(-250.0, 35.0, true));
+    assert!(!is_next_line(250.0, 35.0, true));
+    assert!(is_next_line(250.0, 35.0, false));
+    assert!(!is_next_line(-250.0, 35.0, false));
+    assert!(!is_next_line(-250.0, 0.0, true));
+}

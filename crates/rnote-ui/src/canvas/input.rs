@@ -361,6 +361,7 @@ impl RnCanvas {
                                 (canvas.imp().writing_anchor.get().is_none()
                                     && canvas.visible_touch_bounds().contains_point(&point))
                                     || canvas.writing_region().contains_point(&point)
+                                    || canvas.is_next_line_touch(point)
                             } else {
                                 canvas.visible_touch_bounds().contains_point(&point)
                             }
@@ -382,7 +383,7 @@ impl RnCanvas {
                 if route == TouchRoute::Ink(TouchMode::Single)
                     && matches!(phase, TouchPhase::End | TouchPhase::Cancel)
                 {
-                    let idle = Duration::from_secs(3);
+                    let idle = Duration::from_millis(650);
                     let deadline = Instant::now() + idle;
                     canvas.imp().writing_idle_deadline.set(Some(deadline));
                     glib::timeout_add_local_once(idle, clone!(
@@ -443,15 +444,18 @@ impl RnCanvas {
 
     pub(super) fn writing_region(&self) -> graphene::Rect {
         let bounds = self.visible_touch_bounds();
-        let profile = self.root().and_downcast::<RnAppWindow>()
+        let window = self.root().and_downcast::<RnAppWindow>();
+        let right_handed = window.as_ref().is_none_or(|window| window.righthanded());
+        let profile = window
             .and_then(|window| window.app().app_settings())
             .map(|settings| (
                 settings.double("writing-region-width") as f32,
                 settings.double("writing-region-height") as f32,
+                settings.double("writing-palm-offset-x") as f32,
             ));
-        let (width, height) = profile
-            .filter(|(width, height)| *width > 0.0 && *height > 0.0)
-            .unwrap_or(((bounds.width() * 0.8).min(480.0), (bounds.height() * 0.5).min(180.0)));
+        let (width, height, palm_offset) = profile
+            .filter(|(width, height, _)| *width >= 420.0 && *height >= 180.0)
+            .unwrap_or(((bounds.width() * 0.9).min(660.0), (bounds.height() * 0.64).min(250.0), 0.0));
         let (width, height) = (width.min(bounds.width()), height.min(bounds.height()));
         let anchor = self.imp().writing_anchor.get().unwrap_or_else(|| {
             graphene::Point::new(
@@ -459,12 +463,32 @@ impl RnCanvas {
                 bounds.y() + bounds.height() * 0.5,
             )
         });
+        let palm_side = if palm_offset > 0.0 {
+            (palm_offset * 0.65).clamp(35.0, 170.0)
+        } else {
+            125.0
+        }.min(width * 0.5);
+        let before = if right_handed { width - palm_side } else { palm_side };
         graphene::Rect::new(
-            (anchor.x() - width * 0.5).clamp(bounds.x(), bounds.x() + (bounds.width() - width)),
+            (anchor.x() - before).clamp(bounds.x(), bounds.x() + (bounds.width() - width)),
             (anchor.y() - height * 0.5).clamp(bounds.y(), bounds.y() + (bounds.height() - height)),
             width,
             height,
         )
+    }
+
+    fn is_next_line_touch(&self, point: graphene::Point) -> bool {
+        let Some(anchor) = self.imp().writing_anchor.get() else {
+            return false;
+        };
+        let right_handed = self.root().and_downcast::<RnAppWindow>()
+            .is_none_or(|window| window.righthanded());
+        self.visible_touch_bounds().contains_point(&point)
+            && super::touch::is_next_line(
+                point.x() - anchor.x(),
+                point.y() - anchor.y(),
+                right_handed,
+            )
     }
 
     fn visible_touch_bounds(&self) -> graphene::Rect {
