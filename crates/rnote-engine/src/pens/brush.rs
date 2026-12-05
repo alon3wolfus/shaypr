@@ -384,7 +384,7 @@ impl HeldShape {
     fn fit(samples: &[Element], zoom: f64) -> Option<Self> {
         let first = *samples.first()?;
         let last = *samples.last()?;
-        if samples.len() < 6 {
+        if samples.len() < 3 {
             return None;
         }
 
@@ -392,8 +392,8 @@ impl HeldShape {
         let length = span.norm();
         let path_length: f64 = samples.windows(2)
             .map(|pair| (pair[1].pos - pair[0].pos).norm()).sum();
-        if length * zoom >= 30.0 && path_length <= length * 1.18 {
-            let tolerance = (length * 0.075).max(3.0 / zoom);
+        if length * zoom >= 30.0 && path_length <= length * 1.30 {
+            let tolerance = (length * 0.11).max(4.0 / zoom);
             if samples.iter().all(|point| {
                 let offset = point.pos - first.pos;
                 (span.x * offset.y - span.y * offset.x).abs() <= tolerance * length
@@ -409,14 +409,14 @@ impl HeldShape {
         let radius = (size.x + size.y) * 0.25;
         let center = (min + max) * 0.5;
         let handle_radius = (last.pos - center).norm();
-        if radius * zoom < 14.0 || size.x.min(size.y) < size.x.max(size.y) * 0.74
-            || length > radius * 0.7 || path_length < 4.4 * radius
+        if samples.len() < 7 || radius * zoom < 12.0 || size.x.min(size.y) < size.x.max(size.y) * 0.65
+            || length > radius * 0.95 || path_length < 4.2 * radius
         {
             return None;
         }
         let error = samples.iter().map(|point| ((point.pos - center).norm() - radius).abs()).sum::<f64>()
             / samples.len() as f64;
-        (error <= radius * 0.18).then_some(Self::Circle { center, radius, handle_radius })
+        (error <= radius * 0.24).then_some(Self::Circle { center, radius, handle_radius })
     }
 
     fn path(self, endpoint: Element) -> PenPath {
@@ -609,6 +609,26 @@ mod tests {
         assert!(matches!(HeldShape::fit(&line, 1.0), Some(HeldShape::Line { .. })));
         assert!(matches!(HeldShape::fit(&circle, 1.0), Some(HeldShape::Circle { .. })));
         assert!(HeldShape::fit(&zigzag, 1.0).is_none());
+    }
+
+    #[test]
+    fn a_snapped_touch_line_stays_adjustable_until_release() {
+        let mut engine = Engine::default();
+        let now = Instant::now();
+        let point = |x, y| Element::new(na::vector![x, y], Element::PRESSURE_DEFAULT);
+        let mut stroke = engine.begin_touch_brush(point(20.0, 60.0), now, true).unwrap();
+        for i in 1..8 {
+            stroke.update(point(20.0 + i as f64 * 11.0, 60.0 + (i % 2) as f64 * 3.0), now);
+        }
+        assert!(stroke.snap_held_shape(1.0));
+        stroke.update(point(125.0, 80.0), now);
+        let _ = engine.commit_touch_brush(stroke, Some(point(135.0, 85.0)), now);
+        let keys = engine.store.stroke_keys_as_rendered();
+        let Some(Stroke::BrushStroke(stroke)) = engine.store.get_stroke_ref(keys[0]) else {
+            panic!("expected a brush stroke");
+        };
+        assert_eq!(stroke.path.segments.len(), 1);
+        assert_eq!(stroke.path.segments[0].end().pos, na::vector![135.0, 85.0]);
     }
 
     #[test]

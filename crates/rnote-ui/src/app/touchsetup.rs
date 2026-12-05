@@ -47,25 +47,44 @@ pub(super) fn apply_accent(window: &RnAppWindow, accent: &str) {
 
 pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
     let editor = AdwApplicationWindowExt::content(window);
-    let fields = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+    let fields = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
     fields.add_css_class("shaypr-setup");
-    fields.set_margin_top(20);
-    fields.set_margin_bottom(16);
-    fields.set_margin_start(24);
-    fields.set_margin_end(24);
+    let rail = gtk4::Box::new(gtk4::Orientation::Vertical, 15);
+    rail.add_css_class("shaypr-setup-rail");
+    rail.set_width_request(270);
+    let rail_scroll = gtk4::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk4::PolicyType::Never)
+        .min_content_width(314)
+        .max_content_width(340)
+        .hexpand(false)
+        .child(&rail)
+        .build();
+    let preview_panel = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+    preview_panel.add_css_class("shaypr-preview-panel");
+    preview_panel.set_hexpand(true);
+    preview_panel.set_vexpand(true);
+    fields.append(&rail_scroll);
+    fields.append(&preview_panel);
+    let brand = gtk4::Label::new(Some("SHAYPR"));
+    brand.set_xalign(0.0);
+    brand.add_css_class("shaypr-wordmark");
+    rail.append(&brand);
     let name = settings.string("display-name");
-    let heading = if name.is_empty() { gettext("Make Shaypr yours") } else { format!("{}, {name}", gettext("Welcome back")) };
+    let heading = if name.is_empty() { gettext("Your notebook") } else { format!("{}, {name}", gettext("Welcome back")) };
     let title = gtk4::Label::new(Some(&heading));
     title.add_css_class("shaypr-heading");
     title.set_xalign(0.0);
-    fields.append(&title);
+    title.set_wrap(true);
+    title.set_max_width_chars(15);
+    rail.append(&title);
     let instructions = gtk4::Label::new(Some(&gettext(
-        "Choose your writing hand. Write inside the blue guide. Lift and rest your palm in a few natural positions as you write.",
+        "Name, save folder, and accent are optional.",
     )));
     instructions.set_wrap(true);
+    instructions.set_max_width_chars(28);
     instructions.set_xalign(0.0);
-    fields.append(&instructions);
-    let preferences = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
+    rail.append(&instructions);
+    let preferences = gtk4::Box::new(gtk4::Orientation::Vertical, 9);
     preferences.add_css_class("shaypr-preferences");
     let name = gtk4::Entry::builder().placeholder_text(gettext("Your name (optional)")).hexpand(true).build();
     name.set_text(&settings.string("display-name"));
@@ -106,7 +125,7 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
         apply_accent(&window, colors.get(picker.selected() as usize).copied().unwrap_or("indigo"));
     }));
     preferences.append(&accent);
-    fields.append(&preferences);
+    rail.append(&preferences);
     let hand_buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 16);
     let left = gtk4::CheckButton::with_label(&gettext("Left-handed"));
     let right = gtk4::CheckButton::with_label(&gettext("Right-handed"));
@@ -115,7 +134,22 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
     left.set_active(!window.righthanded());
     hand_buttons.append(&left);
     hand_buttons.append(&right);
-    fields.append(&hand_buttons);
+    let writing_hand = gtk4::Label::new(Some(&gettext("Writing hand")));
+    writing_hand.set_xalign(0.0);
+    writing_hand.add_css_class("shaypr-section-heading");
+    rail.append(&writing_hand);
+    rail.append(&hand_buttons);
+
+    let preview_title = gtk4::Label::new(Some(&gettext("Try your pen")));
+    preview_title.set_xalign(0.0);
+    preview_title.add_css_class("shaypr-preview-title");
+    preview_panel.append(&preview_title);
+    let help = gtk4::Label::new(Some(&gettext(
+        "Write on the guide and lift and rest your palm in a few natural positions.",
+    )));
+    help.set_xalign(0.0);
+    help.set_wrap(true);
+    preview_panel.append(&help);
     let status = gtk4::Label::new(Some(&gettext("Waiting for a separate palm contact")));
     status.set_wrap(true);
 
@@ -141,9 +175,16 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
         }
     ));
     pad.set_draw_func(move |_, context, width, height| {
-        context.set_source_rgba(0.30, 0.43, 0.65, 0.09);
+        context.set_source_rgb(0.99, 0.98, 0.95);
         context.rectangle(0.0, 0.0, f64::from(width), f64::from(height));
         let _ = context.fill();
+        context.set_line_width(1.0);
+        context.set_source_rgba(0.34, 0.39, 0.52, 0.11);
+        for line in (40..height).step_by(32) {
+            context.move_to(0.0, f64::from(line) + 0.5);
+            context.line_to(f64::from(width), f64::from(line) + 0.5);
+        }
+        let _ = context.stroke();
         let guide_x = if preview_hand.is_active() { 0.08 } else { 0.52 };
         context.set_source_rgba(0.25, 0.46, 0.85, 0.24);
         context.rectangle(f64::from(width) * guide_x, f64::from(height) * 0.30, f64::from(width) * 0.40, f64::from(height) * 0.32);
@@ -156,8 +197,10 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
         let _ = context.fill();
     });
     pad.add_css_class("shaypr-calibration-pad");
-    fields.append(&pad);
-    fields.append(&status);
+    preview_panel.append(&pad);
+    status.set_xalign(0.0);
+    status.add_css_class("shaypr-calibration-status");
+    preview_panel.append(&status);
 
 
     let controller = gtk4::EventControllerLegacy::new();
@@ -233,7 +276,8 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
     pad.add_controller(controller);
 
     let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
-    buttons.set_halign(gtk4::Align::End);
+    buttons.set_halign(gtk4::Align::Fill);
+    buttons.set_orientation(gtk4::Orientation::Vertical);
     let skip = gtk4::Button::with_label(&gettext("Skip setup"));
     skip.add_css_class("flat");
     skip.connect_clicked(clone!(
@@ -248,7 +292,7 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
             AdwApplicationWindowExt::set_content(&window, editor.as_ref());
         }
     ));
-    buttons.append(&skip);
+
     for (label, advanced) in [(gettext("Start simple"), false), (gettext("Start advanced"), true)] {
         let button = gtk4::Button::with_label(&label);
         if !advanced {
@@ -294,7 +338,8 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
             }
         ));
     }
-    fields.append(&buttons);
+    buttons.append(&skip);
+    rail.append(&buttons);
     AdwApplicationWindowExt::set_content(window, Some(&fields));
 }
 

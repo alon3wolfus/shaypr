@@ -9,6 +9,7 @@
         <property name="top-bar-style">raised</property>
         <child type="top">
           <object class="AdwHeaderBar" id="headerbar">
+            <style><class name="shaypr-header"/></style>
             <property name="title-widget">
               <object class="AdwViewSwitcherTitle">
                 <property name="stack">sidebar_stack</property>
@@ -47,7 +48,7 @@
             <child>
               <object class="AdwViewStackPage">
                 <property name="name">workspacebrowser_page</property>
-                <property name="title" translatable="yes">Workspace</property>
+                <property name="title" translatable="yes">Notebook</property>
                 <property name="icon-name">workspacebrowser-symbolic</property>
                 <property name="child">
                   <object class="RnWorkspaceBrowser" id="workspacebrowser"></object>

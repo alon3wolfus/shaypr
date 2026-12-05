@@ -339,6 +339,36 @@ impl Engine {
         oneshot_receiver
     }
 
+    /// Exports typed text blocks as Markdown in page order.
+    pub fn export_typed_markdown(&self) -> String {
+        use crate::strokes::Stroke;
+        use rnote_compose::shapes::Shapeable;
+
+        let mut text: Vec<_> = self.store.stroke_keys_as_rendered().into_iter()
+            .filter_map(|key| match self.store.get_stroke_ref(key)? {
+                Stroke::TextStroke(text) => Some(text),
+                _ => None,
+            })
+            .filter(|stroke| !stroke.text.trim().is_empty())
+            .collect();
+        text.sort_by(|first, second| {
+            let a = first.bounds().mins;
+            let b = second.bounds().mins;
+            a.y.total_cmp(&b.y).then_with(|| a.x.total_cmp(&b.x))
+        });
+        let mut markdown = String::new();
+        for stroke in text {
+            for character in stroke.text.trim().chars() {
+                if matches!(character, '\\' | '`' | '*' | '_' | '{' | '}' | '[' | ']' | '<' | '>' | '(' | ')' | '#' | '+' | '-' | '.' | '!' | '|' | '~' | '&') {
+                    markdown.push('\\');
+                }
+                markdown.push(character);
+            }
+            markdown.push_str("\n\n");
+        }
+        markdown
+    }
+
     pub fn extract_document_content(&self) -> StrokeContent {
         StrokeContent::default()
             .with_strokes(
@@ -984,5 +1014,21 @@ impl Engine {
         });
 
         oneshot_receiver
+    }
+}
+
+#[cfg(test)]
+mod markdown_tests {
+    use super::*;
+    use crate::strokes::{Stroke, textstroke::{TextStroke, TextStyle}};
+
+    #[test]
+    fn markdown_keeps_typed_blocks_in_page_order_and_escapes_literals() {
+        let mut engine = Engine::default();
+        for (text, y) in [("Second *literal*", 180.0), ("# First", 40.0)] {
+            let stroke = TextStroke::new(text.into(), na::vector![40.0, y], TextStyle::default());
+            engine.store.insert_stroke(Stroke::TextStroke(stroke), None);
+        }
+        assert_eq!(engine.export_typed_markdown(), "\\# First\n\nSecond \\*literal\\*\n\n");
     }
 }

@@ -211,6 +211,19 @@ mod imp {
                 ));
                 appwindow.add_action(&action);
             }
+            let markdown = gio::SimpleAction::new("export-markdown", None);
+            markdown.connect_activate(clone!(
+                #[weak]
+                appwindow,
+                move |_, _| {
+                    if let Some(canvas) = appwindow.active_tab_canvas() {
+                        glib::spawn_future_local(async move {
+                            crate::dialogs::export::export_typed_markdown(&appwindow, &canvas).await;
+                        });
+                    }
+                }
+            ));
+            appwindow.add_action(&markdown);
             let rotate_page = gio::SimpleAction::new("rotate-page", None);
             rotate_page.connect_activate(clone!(
                 #[weak]

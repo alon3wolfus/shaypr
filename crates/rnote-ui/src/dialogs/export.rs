@@ -18,6 +18,27 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use tracing::{debug, error};
 
+pub(crate) async fn export_typed_markdown(appwindow: &RnAppWindow, canvas: &RnCanvas) {
+    let markdown = canvas.engine_ref().export_typed_markdown();
+    if markdown.is_empty() {
+        appwindow.overlays().dispatch_toast_error(&gettext("There is no typed text to export."));
+        return;
+    }
+    let title = format!("{}.md", canvas.doc_title_display());
+    let dialog = FileDialog::builder()
+        .title(gettext("Export Typed Text as Markdown"))
+        .initial_name(&title)
+        .modal(true)
+        .build();
+    dialog.set_initial_folder(get_initial_folder_for_export(appwindow, canvas).as_ref());
+    if let Ok(file) = dialog.save_future(Some(appwindow)).await
+        && let Err(error) = crate::utils::create_replace_file_future(markdown.into_bytes(), &file).await
+    {
+        error!(?error, "Failed to export Markdown");
+        appwindow.overlays().dispatch_toast_error(&gettext("Could not export Markdown."));
+    }
+}
+
 pub(crate) async fn dialog_save_doc_as(appwindow: &RnAppWindow, canvas: &RnCanvas) {
     // note : mimetypes are not supported with the native file picker on windows
     // See the limitations on FileChooserNative
