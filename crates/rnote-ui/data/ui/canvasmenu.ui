@@ -61,6 +61,14 @@
         </section>
         <section>
           <item>
+            <attribute name="label" translatable="yes">Plain _Paper</attribute>
+            <attribute name="action">win.plain-paper</attribute>
+          </item>
+          <item>
+            <attribute name="label" translatable="yes">_Ruled Paper</attribute>
+            <attribute name="action">win.ruled-paper</attribute>
+          </item>
+          <item>
             <attribute name="label" translatable="yes">Switch _Portrait / Landscape</attribute>
             <attribute name="action">win.rotate-page</attribute>
           </item>

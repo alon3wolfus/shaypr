@@ -70,6 +70,7 @@
             <property name="spacing">3</property>
             <child>
               <object class="GtkToggleButton" id="advanced_toolbar_toggle">
+                <style><class name="scriptum-mode-switch"/></style>
                 <property name="label" translatable="yes">Simple</property>
                 <property name="action-name">win.advanced-toolbar</property>
                 <property name="tooltip-text" translatable="yes">Switch between Simple and Advanced tools</property>

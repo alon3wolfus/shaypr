@@ -358,7 +358,9 @@ impl RnCanvas {
                     && canvas_point
                         .is_some_and(|point| {
                             if mode == TouchMode::Single {
-                                canvas.writing_region().contains_point(&point)
+                                (canvas.imp().writing_anchor.get().is_none()
+                                    && canvas.visible_touch_bounds().contains_point(&point))
+                                    || canvas.writing_region().contains_point(&point)
                             } else {
                                 canvas.visible_touch_bounds().contains_point(&point)
                             }
@@ -373,6 +375,27 @@ impl RnCanvas {
                 {
                     canvas.imp().writing_anchor.set(Some(point));
                     canvas.queue_draw();
+                }
+                if route == TouchRoute::Ink(TouchMode::Single) && phase == TouchPhase::Begin {
+                    canvas.imp().writing_idle_deadline.set(None);
+                }
+                if route == TouchRoute::Ink(TouchMode::Single)
+                    && matches!(phase, TouchPhase::End | TouchPhase::Cancel)
+                {
+                    let idle = Duration::from_secs(3);
+                    let deadline = Instant::now() + idle;
+                    canvas.imp().writing_idle_deadline.set(Some(deadline));
+                    glib::timeout_add_local_once(idle, clone!(
+                        #[weak]
+                        canvas,
+                        move || {
+                            if canvas.imp().writing_idle_deadline.get() == Some(deadline) {
+                                canvas.imp().writing_anchor.set(None);
+                                canvas.imp().writing_idle_deadline.set(None);
+                                canvas.queue_draw();
+                            }
+                        }
+                    ));
                 }
                 trace!(sequence, ?phase, ?position, ?route, emulated, "Canvas touch");
                 match route {

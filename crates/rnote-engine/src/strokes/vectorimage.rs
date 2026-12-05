@@ -239,8 +239,9 @@ impl VectorImage {
         } else {
             return Ok(vec![]);
         };
-        let x = insert_pos[0];
+        let facing = matches!(pdf_import_prefs.page_spacing, PdfImportPageSpacing::FacingPages);
         let mut y = insert_pos[1];
+        let mut book = crate::engine::import::FacingPages::default();
 
         // TODO: investigate if this can be parallelized with rayon's `par_iter()`
         let svgs = page_range
@@ -252,16 +253,24 @@ impl VectorImage {
                 };
                 let width = intrinsic_width * page_zoom;
                 let height = intrinsic_height * page_zoom;
-                let bounds = Aabb::new(na::point![x, y], na::point![x + width, y + height]);
-
-                if pdf_import_prefs.adjust_document {
-                    y += height
+                let gap = Stroke::IMPORT_OFFSET_DEFAULT[1] * 0.5;
+                let (x, page_y) = if facing {
+                    let pos = insert_pos + book.place(na::vector![width, height], gap);
+                    (pos.x, pos.y)
                 } else {
+                    (insert_pos.x, y)
+                };
+                let bounds = Aabb::new(na::point![x, page_y], na::point![x + width, page_y + height]);
+
+                if !facing && pdf_import_prefs.adjust_document {
+                    y += height
+                } else if !facing {
                     y += match pdf_import_prefs.page_spacing {
                         PdfImportPageSpacing::Continuous => {
                             height + Stroke::IMPORT_OFFSET_DEFAULT[1] * 0.5
                         }
                         PdfImportPageSpacing::OnePerDocumentPage => format.height(),
+                        PdfImportPageSpacing::FacingPages => unreachable!(),
                     };
                 }
                 let svg_data = hayro_svg::convert(page, &interpreter_settings, &render_settings);

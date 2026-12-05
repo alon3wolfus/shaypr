@@ -140,20 +140,26 @@ impl RnCanvas {
         password: Option<String>,
     ) -> anyhow::Result<()> {
         let pos = self.determine_stroke_import_pos(target_pos);
-        let adjust_document = appwindow
-            .engine_config()
-            .read()
-            .import_prefs
-            .pdf_import_prefs
-            .adjust_document;
+        use rnote_engine::document::Layout;
+        use rnote_engine::engine::import::PdfImportPageSpacing;
 
+        let (adjust_document, facing) = {
+            let config = appwindow.engine_config().read();
+            let prefs = &config.import_prefs.pdf_import_prefs;
+            (prefs.adjust_document, matches!(prefs.page_spacing, PdfImportPageSpacing::FacingPages))
+        };
         let strokes_receiver = self
             .engine_mut()
             .generate_pdf_pages_from_bytes(bytes, pos, page_range, password);
         let strokes = strokes_receiver.await??;
-        let widget_flags = self
-            .engine_mut()
-            .import_generated_content(strokes, adjust_document);
+        let mut engine = self.engine_mut();
+        let mut widget_flags = if facing && !strokes.is_empty() {
+            engine.set_doc_layout(Layout::Infinite)
+        } else {
+            WidgetFlags::default()
+        };
+        widget_flags |= engine.import_generated_content(strokes, adjust_document && !facing);
+        drop(engine);
 
         self.emit_handle_widget_flags(widget_flags);
         Ok(())

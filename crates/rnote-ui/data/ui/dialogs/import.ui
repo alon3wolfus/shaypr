@@ -114,13 +114,14 @@
                     </child>
                     <child>
                       <object class="AdwComboRow" id="pdf_import_page_spacing_row">
-                        <property name="title" translatable="yes">Page Spacing</property>
+                        <property name="title" translatable="yes">PDF Layout</property>
                         <property name="subtitle" translatable="yes">How Pdf pages are spaced</property>
                         <property name="model">
                           <object class="GtkStringList">
                             <items>
-                              <item translatable="yes">Continuous</item>
+                              <item translatable="yes">PDF — Vertical</item>
                               <item translatable="yes">One per Document Page</item>
+                              <item translatable="yes">Book — Facing Pages</item>
                             </items>
                           </object>
                         </property>

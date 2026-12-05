@@ -156,6 +156,33 @@ mod imp {
                 }
             ));
             appwindow.add_action(&calibrate);
+            for (name, ruled) in [("plain-paper", false), ("ruled-paper", true)] {
+                let paper = gio::SimpleAction::new(name, None);
+                paper.connect_activate(clone!(
+                    #[weak]
+                    appwindow,
+                    move |_, _| {
+                        use rnote_engine::document::{Layout, background::PatternStyle};
+                        let Some(canvas) = appwindow.active_tab_canvas() else {
+                            return;
+                        };
+                        let mut engine = canvas.engine_mut();
+                        let mut flags = engine.set_doc_layout(Layout::ContinuousVertical);
+                        engine.document.config.format.show_borders = true;
+                        engine.document.config.background.pattern = if ruled {
+                            PatternStyle::Lines
+                        } else {
+                            PatternStyle::None
+                        };
+                        flags |= engine.update_background_rendering_current_viewport();
+                        flags.store_modified = true;
+                        drop(engine);
+                        appwindow.handle_widget_flags(flags, &canvas);
+                        appwindow.refresh_ui();
+                    }
+                ));
+                appwindow.add_action(&paper);
+            }
             let rotate_page = gio::SimpleAction::new("rotate-page", None);
             rotate_page.connect_activate(clone!(
                 #[weak]

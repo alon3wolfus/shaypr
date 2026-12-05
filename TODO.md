@@ -27,7 +27,12 @@ The reference checkout is [`rnote-upstream/`](rnote-upstream/) at v0.14.2, commi
 - [ ] Compare region-only filtering with position, timing, and motion for ambiguous contacts inside the region. Try provisional ink for ambiguous starts and use contact size only if live data is available and helps. Measure false marks, missed starts, clipped strokes, and ink delay. [Touch filtering research](https://robertxiao.ca/pubs/2014_CHI_Palm-Rejection.pdf)
 - [ ] Compare startup time, idle memory, and input-to-ink latency with stock Rnote on the Latitude. Revisit toolkit or platform-specific input options if testing shows a limitation. See [the toolkit notes](readme.md#language-and-toolkit).
 
+- [x] Release the writing region after three seconds without a writing stroke. Allow the next stroke anywhere visible.
+- [x] Add plain and ruled paged paper presets to the canvas menu.
+
 ## 3. Improve PDF annotation
+
+- [x] Offer vertical PDF and facing-page Book layouts on import. Verify both with real PDFs in a live session.
 
 - [ ] Keep the original PDF and its text or OCR layer. Store ink separately and combine it with the original on export. Verify that text stays selectable and searchable, and compare output size for lightly annotated documents. [Text retention report](https://github.com/flxzt/rnote/issues/668) · [Export size report](https://github.com/flxzt/rnote/issues/1868)
 - [ ] Measure undo latency on long imported PDFs. Test whether updating the ink overlay can avoid rebuilding the page background. [Undo performance report](https://github.com/flxzt/rnote/issues/1805)

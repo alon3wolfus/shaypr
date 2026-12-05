@@ -74,6 +74,7 @@ mod imp {
         pub(crate) pointer_controller: EventControllerLegacy,
         pub(super) touch_router: RefCell<touch::TouchRouter<usize>>,
         pub(super) relocate_writing_region: Cell<bool>,
+        pub(super) writing_idle_deadline: Cell<Option<std::time::Instant>>,
         pub(super) writing_anchor: Cell<Option<graphene::Point>>,
         pub(super) multi_brush: RefCell<multibrush::MultiBrush>,
         pub(crate) key_controller: EventControllerKey,
@@ -173,6 +174,7 @@ mod imp {
                 pointer_controller,
                 touch_router: RefCell::default(),
                 relocate_writing_region: Cell::default(),
+                writing_idle_deadline: Cell::default(),
                 writing_anchor: Cell::default(),
                 multi_brush: RefCell::default(),
                 key_controller,
@@ -498,7 +500,9 @@ mod imp {
                 engine.draw_to_gtk_snapshot(snapshot, obj.bounds())?;
                 self.multi_brush.borrow().draw(snapshot, &engine)?;
 
-                if self.touch_router.borrow().mode(obj.requested_touch_mode()) == touch::TouchMode::Single {
+                if self.writing_anchor.get().is_some()
+                    && self.touch_router.borrow().mode(obj.requested_touch_mode()) == touch::TouchMode::Single
+                {
                     let border = gtk4::gsk::RoundedRect::from_rect(obj.writing_region(), 8.0);
                     snapshot.append_border(
                         &border,

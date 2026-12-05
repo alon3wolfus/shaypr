@@ -159,8 +159,9 @@ impl BitmapImage {
         } else {
             return Ok(vec![]);
         };
-        let x = insert_pos[0];
+        let facing = matches!(pdf_import_prefs.page_spacing, PdfImportPageSpacing::FacingPages);
         let mut y = insert_pos[1];
+        let mut book = crate::engine::import::FacingPages::default();
 
         // TODO: investigate if this can be parallelized with rayon's `par_iter()`
         let pngs = page_range
@@ -174,6 +175,13 @@ impl BitmapImage {
                 };
                 let width = intrinsic_width * page_zoom;
                 let height = intrinsic_height * page_zoom;
+                let gap = Stroke::IMPORT_OFFSET_DEFAULT[1] * 0.5;
+                let (x, page_y) = if facing {
+                    let pos = insert_pos + book.place(na::vector![width, height], gap);
+                    (pos.x, pos.y)
+                } else {
+                    (insert_pos.x, y)
+                };
                 let render_settings = hayro::RenderSettings {
                     x_scale: (pdf_import_prefs.bitmap_scalefactor * page_zoom) as f32,
                     y_scale: (pdf_import_prefs.bitmap_scalefactor * page_zoom) as f32,
@@ -187,17 +195,18 @@ impl BitmapImage {
                 let pixmap = hayro::render(page, &interpreter_settings, &render_settings);
                 let png_data = pixmap.into_png()?;
 
-                let image_pos = na::vector![x, y];
+                let image_pos = na::vector![x, page_y];
                 let image_size = na::vector![width, height];
 
-                if pdf_import_prefs.adjust_document {
+                if !facing && pdf_import_prefs.adjust_document {
                     y += height
-                } else {
+                } else if !facing {
                     y += match pdf_import_prefs.page_spacing {
                         PdfImportPageSpacing::Continuous => {
                             height + Stroke::IMPORT_OFFSET_DEFAULT[1] * 0.5
                         }
                         PdfImportPageSpacing::OnePerDocumentPage => format.height(),
+                        PdfImportPageSpacing::FacingPages => unreachable!(),
                     };
                 }
 

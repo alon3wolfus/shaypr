@@ -56,6 +56,41 @@ pub enum PdfImportPageSpacing {
     Continuous = 0,
     #[serde(rename = "one_per_document_page")]
     OnePerDocumentPage,
+    #[serde(rename = "facing_pages")]
+    FacingPages,
+}
+
+/// Places imported pages in left-to-right pairs, then advances by the taller page.
+#[derive(Default)]
+pub(crate) struct FacingPages {
+    left_size: Option<na::Vector2<f64>>,
+    y_offset: f64,
+}
+
+impl FacingPages {
+    pub(crate) fn place(&mut self, size: na::Vector2<f64>, gap: f64) -> na::Vector2<f64> {
+        let y = self.y_offset;
+        if let Some(left) = self.left_size.take() {
+            self.y_offset += left.y.max(size.y) + gap;
+            na::vector![left.x + gap, y]
+        } else {
+            self.left_size = Some(size);
+            na::vector![0.0, y]
+        }
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::FacingPages;
+
+    #[test]
+    fn facing_pages_use_left_width_and_tallest_page_in_each_pair() {
+        let mut layout = FacingPages::default();
+        assert_eq!(layout.place(na::vector![100.0, 150.0], 10.0), na::vector![0.0, 0.0]);
+        assert_eq!(layout.place(na::vector![80.0, 200.0], 10.0), na::vector![110.0, 0.0]);
+        assert_eq!(layout.place(na::vector![200.0, 100.0], 10.0), na::vector![0.0, 210.0]);
+    }
 }
 
 impl Default for PdfImportPageSpacing {
