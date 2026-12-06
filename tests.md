@@ -14,3 +14,4 @@ Use a scratch notebook and a copy of any PDF you annotate. For an input failure,
 - [ ] **Notebook tags.** Enter `School, project` on a notebook card and press Enter. Filter by `#school` or by title plus `#project`. Restart, verify the tags persist, then clear them and press Enter.
 - [ ] **Handwriting thumbnails.** Save a note containing ink, return to the library, and check the card preview shows the handwriting. Open it and check that it opens the original note.
 - [ ] **Quick Note.** From the library and from an existing note with ink, press Ctrl+Shift+N. Confirm you land on a blank page and can return to the existing note with its ink intact.
+- [ ] **Saved library searches.** Save a query that combines a title word with `#school`, then try `after:YYYY-MM-DD` or `before:YYYY-MM-DD` using a known modification date. Try `has:photo` with a note containing a PNG and `has:vector` with a note containing an SVG. Restart, choose the saved query, and remove it.

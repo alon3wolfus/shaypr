@@ -170,6 +170,7 @@
       <summary>Calibrated writing region height in logical pixels</summary>
     </key>
     <key name="notebook-sort" type="u"><range min="0" max="2"/><default>0</default></key>
+    <key name="saved-library-searches" type="as"><default>[]</default></key>
     <key name="notebook-tags" type="a{sas}"><default>{}</default></key>
     <key name="recent-notes" type="as"><default>[]</default></key>
     <key name="pinned-notes" type="as"><default>[]</default></key>

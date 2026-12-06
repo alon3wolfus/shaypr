@@ -45,6 +45,12 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
         .placeholder_text(gettext("Filter by title or #tag"))
         .build();
     body.append(&search);
+    search.set_tooltip_text(Some(&gettext(
+        "Use #tag, after:YYYY-MM-DD, before:YYYY-MM-DD, has:photo, or has:vector",
+    )));
+    if let Some(settings) = window.app().app_settings() {
+        install_saved_searches(&body, &search, &settings);
+    }
     let folder_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let up = gtk4::Button::with_label(&gettext("Up One Folder"));
     folder_bar.append(&up);
@@ -121,17 +127,8 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
         #[weak] search,
         #[upgrade_or] true,
         move |row| {
-            let needle = search.text().trim().to_lowercase();
-            row.child().is_some_and(|card| {
-                let key = card.widget_name().to_lowercase();
-                needle.split_whitespace().all(|word| {
-                    if word.starts_with('#') {
-                        key.split('\n').skip(1).any(|tag| tag == word)
-                    } else {
-                        key.lines().next().is_some_and(|title| title.contains(word))
-                    }
-                })
-            })
+            let query = search.text().to_lowercase();
+            row.child().is_some_and(|card| matches_search(&card.widget_name().to_lowercase(), &query))
         }
     ));
     search.connect_search_changed(clone!(#[weak] grid, move |_| grid.invalidate_filter()));
@@ -269,10 +266,24 @@ fn refresh_library(
         let mut previews = Vec::new();
         let saved_tags = settings.as_ref().map(notebook_tags).unwrap_or_default();
         for (path, kind) in entries {
+            let modified = async_fs::metadata(&path).await.ok()
+                .and_then(|info| info.modified().ok())
+                .and_then(|date| date.duration_since(std::time::UNIX_EPOCH).ok())
+                .and_then(|date| glib::DateTime::from_unix_local(date.as_secs() as i64).ok())
+                .and_then(|date| date.format("%F").ok());
+            if generation != revision.get() {
+                return;
+            }
             let Some(name) = path.file_stem() else { continue; };
             let display = name.to_string_lossy().into_owned();
             let tile = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
             tile.set_tooltip_text(path.to_str());
+            let mut key = display.replace('\n', " ");
+            if let Some(modified) = modified {
+                key.push_str("\ndate:");
+                key.push_str(modified.as_str());
+            }
+            tile.set_widget_name(&key);
             let card = gtk4::Button::new();
             card.add_css_class("shaypr-notebook-card");
             let cover = gtk4::Box::new(gtk4::Orientation::Vertical, 9);
@@ -314,12 +325,11 @@ fn refresh_library(
                 tags.update_property(&[gtk4::accessible::Property::Label(&gettext("Notebook tags"))]);
                 let current = saved_tags.get(&uri).cloned().unwrap_or_default();
                 tags.set_text(&current.join(", "));
-                set_tag_filter_key(&tile, &display, &current);
+                set_tag_filter_key(&tile, &current);
                 tags.connect_activate(clone!(
                     #[weak] tile,
                     #[weak] grid,
                     #[strong] settings,
-                    #[strong(rename_to = title)] display,
                     move |entry| {
                         let mut stored = notebook_tags(&settings);
                         let updated = parse_tags(entry.text().as_str());
@@ -333,14 +343,12 @@ fn refresh_library(
                             return;
                         }
                         entry.set_text(&updated.join(", "));
-                        set_tag_filter_key(&tile, &title, &updated);
+                        set_tag_filter_key(&tile, &updated);
                         grid.invalidate_filter();
                     }
                 ));
                 tags.set_tooltip_text(Some(&gettext("Press Enter to save tags")));
                 tile.append(&tags);
-            } else {
-                tile.set_widget_name(&display);
             }
             let preview = gtk4::Label::builder()
                 .xalign(0.0)
@@ -350,7 +358,7 @@ fn refresh_library(
                 .visible(false)
                 .build();
             cover.append(&preview);
-            previews.push((file.clone(), preview.downgrade(), thumbnail.downgrade(), glyph.downgrade()));
+            previews.push((file.clone(), preview.downgrade(), thumbnail.downgrade(), glyph.downgrade(), tile.downgrade()));
             card.connect_clicked(clone!(#[weak] window, #[weak] stack, move |_| {
                 let file = file.clone();
                 stack.set_visible_child_name("editor");
@@ -361,7 +369,7 @@ fn refresh_library(
             grid.append(&tile);
         }
         let stack = stack.downgrade();
-        for (file, preview, thumbnail, glyph) in previews {
+        for (file, preview, thumbnail, glyph, tile) in previews {
             if revision.get() != generation
                 || stack.upgrade().is_none_or(|stack| stack.visible_child_name().as_deref() != Some("library"))
             {
@@ -378,6 +386,23 @@ fn refresh_library(
                     preview.set_text(snippet.trim_end());
                     preview.set_visible(true);
                 }
+            }
+            if let Some(tile) = tile.upgrade()
+                && revision.get() == generation
+            {
+                use rnote_engine::strokes::Stroke;
+                let mut key = tile.widget_name().to_string();
+                for (name, present) in [
+                    ("has:photo", note.stroke_components.values().any(|stroke| matches!(stroke.as_ref(), Stroke::BitmapImage(_)))),
+                    ("has:vector", note.stroke_components.values().any(|stroke| matches!(stroke.as_ref(), Stroke::VectorImage(_)))),
+                ] {
+                    if present {
+                        key.push('\n');
+                        key.push_str(name);
+                    }
+                }
+                tile.set_widget_name(&key);
+                grid.invalidate_filter();
             }
             let render = {
                 let mut engine = rnote_engine::Engine::default();
@@ -412,17 +437,120 @@ fn parse_tags(input: &str) -> Vec<String> {
     tags
 }
 
-fn set_tag_filter_key(card: &gtk4::Box, title: &str, tags: &[String]) {
-    let key = tags.iter().fold(title.to_owned(), |mut key, tag| {
+fn set_tag_filter_key(card: &gtk4::Box, tags: &[String]) {
+    let previous = card.widget_name();
+    let mut key = previous.lines()
+        .enumerate()
+        .filter(|(index, line)| *index == 0 || !line.starts_with('#'))
+        .map(|(_, line)| line)
+        .collect::<Vec<_>>()
+        .join("\n");
+    for tag in tags {
         key.push_str("\n#");
         key.push_str(tag);
-        key
-    });
+    }
     card.set_widget_name(&key);
+}
+
+fn matches_search(key: &str, query: &str) -> bool {
+    let mut lines = key.lines();
+    let title = lines.next().unwrap_or_default();
+    let date = lines.clone().find_map(|line| line.strip_prefix("date:"));
+    query.split_whitespace().all(|term| {
+        if let Some(bound) = term.strip_prefix("after:") {
+            date.is_some_and(|date| date >= bound)
+        } else if let Some(bound) = term.strip_prefix("before:") {
+            date.is_some_and(|date| date <= bound)
+        } else if term.starts_with('#') || term.starts_with("has:") {
+            lines.clone().any(|value| value == term)
+        } else {
+            title.contains(term)
+        }
+    })
+}
+
+fn install_saved_searches(body: &gtk4::Box, search: &gtk4::SearchEntry, settings: &gio::Settings) {
+    const KEY: &str = "saved-library-searches";
+    let bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let queries = gtk4::StringList::new(&[]);
+    let saved = gtk4::DropDown::builder()
+        .model(&queries)
+        .hexpand(true)
+        .build();
+    saved.update_property(&[gtk4::accessible::Property::Label(&gettext("Saved Searches"))]);
+    let add = gtk4::Button::with_label(&gettext("Save Search"));
+    let remove = gtk4::Button::with_label(&gettext("Remove Saved Search"));
+    bar.append(&saved);
+    bar.append(&add);
+    bar.append(&remove);
+    body.append(&bar);
+    let refreshing = Rc::new(Cell::new(false));
+    let update = clone!(
+        #[weak] saved, #[weak] queries, #[weak] remove, #[strong] refreshing,
+        move |settings: &gio::Settings| {
+            refreshing.set(true);
+            let items = settings.strv(KEY);
+            let labels = std::iter::once(gettext("Saved Searches"))
+                .chain(items.iter().map(|item| item.to_string()))
+                .collect::<Vec<_>>();
+            let labels = labels.iter().map(String::as_str).collect::<Vec<_>>();
+            queries.splice(0, queries.n_items(), &labels);
+            saved.set_selected(0);
+            remove.set_sensitive(false);
+            refreshing.set(false);
+        }
+    );
+    update(settings);
+    settings.connect_changed(Some(KEY), move |settings, _| update(settings));
+    saved.connect_selected_notify(clone!(
+        #[weak] search, #[weak] remove, #[strong] refreshing,
+        move |saved| {
+            if refreshing.get() {
+                return;
+            }
+            remove.set_sensitive(saved.selected() > 0 && saved.selected() != gtk4::INVALID_LIST_POSITION);
+            if remove.is_sensitive()
+                && let Some(item) = saved.selected_item().and_downcast::<gtk4::StringObject>()
+            {
+                search.set_text(item.string().as_str());
+            }
+        }
+    ));
+    add.connect_clicked(clone!(#[weak] search, #[strong] settings, move |_| {
+        let query = search.text().trim().to_owned();
+        let mut saved = settings.strv(KEY).iter().map(ToString::to_string).collect::<Vec<_>>();
+        if !query.is_empty() && !saved.contains(&query) {
+            saved.push(query);
+            saved.sort();
+            if let Err(error) = settings.set_strv(KEY, saved) {
+                tracing::warn!("Could not save library search: {error}");
+            }
+        }
+    }));
+    remove.connect_clicked(clone!(#[weak] saved, #[strong] settings, move |_| {
+        if let Some(item) = saved.selected_item().and_downcast::<gtk4::StringObject>() {
+            let remaining = settings.strv(KEY).iter()
+                .filter(|query| query.as_str() != item.string().as_str())
+                .map(ToString::to_string)
+                .collect::<Vec<_>>();
+            if let Err(error) = settings.set_strv(KEY, remaining) {
+                tracing::warn!("Could not remove library search: {error}");
+            }
+        }
+    }));
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn combines_saved_search_terms() {
+        let note = "biology study\ndate:2026-12-06\n#school\nhas:photo";
+        assert!(super::matches_search(note, "biology #school has:photo after:2026-12-01 before:2026-12-06"));
+        assert!(!super::matches_search(note, "has:vector"));
+        assert!(!super::matches_search(note, "after:2026-12-07"));
+        assert!(!super::matches_search(note, "#sch"));
+    }
+
     #[test]
     fn normalizes_local_tags() {
         assert_eq!(super::parse_tags(" #School, work, SCHOOL, , two words "), ["school", "work"]);
