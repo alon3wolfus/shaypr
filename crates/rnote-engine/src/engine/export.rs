@@ -1032,3 +1032,61 @@ mod markdown_tests {
         assert_eq!(engine.export_typed_markdown(), "\\# First\n\nSecond \\*literal\\*\n\n");
     }
 }
+
+#[cfg(test)]
+mod pdf_export_tests {
+    use super::*;
+    use rnote_compose::penpath::Element;
+    use std::{sync::Arc, time::Instant};
+
+    #[test]
+    fn exporting_an_annotated_pdf_keeps_ink_on_all_three_pages() {
+        let original = cairo::PdfSurface::for_stream(200.0, 280.0, Vec::<u8>::new()).unwrap();
+        {
+            let cx = cairo::Context::new(&original).unwrap();
+            for _ in 0..3 {
+                cx.show_page().unwrap();
+            }
+        }
+        let bytes = *original.finish_output_stream().unwrap().downcast::<Vec<u8>>().unwrap();
+        let mut engine = Engine::default();
+        engine.config.write().import_prefs.pdf_import_prefs.adjust_document = true;
+        let pages = futures::executor::block_on(engine.generate_pdf_pages_from_bytes(
+            bytes, na::vector![0.0, 0.0], None, None,
+        )).unwrap().unwrap();
+        assert_eq!(pages.len(), 3);
+        let _ = engine.import_generated_content(pages, true);
+        let format = engine.document.config.format;
+        let now = Instant::now();
+        for page in 0..3 {
+            let x = format.width() * (0.2 + page as f64 * 0.26);
+            let y = format.height() * (page as f64 + 0.4);
+            let start = Element::new(na::vector![x, y], Element::PRESSURE_DEFAULT);
+            let end = Element::new(na::vector![x, y + 25.0], Element::PRESSURE_DEFAULT);
+            let mut stroke = engine.begin_touch_brush(start, now, false).unwrap();
+            stroke.update(end, now);
+            let _ = engine.commit_touch_brush(stroke, Some(end), now);
+        }
+
+        let exported = futures::executor::block_on(engine.export_doc(
+            "Three annotated pages".to_owned(),
+            Some(DocExportPrefs {
+                export_format: DocExportFormat::Pdf,
+                with_background: false,
+                with_pattern: false,
+                ..DocExportPrefs::default()
+            }),
+        )).unwrap().unwrap();
+        let pdf = hayro::hayro_syntax::Pdf::new(Arc::new(exported)).unwrap();
+        assert_eq!(pdf.pages().len(), 3);
+        for (index, page) in pdf.pages().iter().enumerate() {
+            let png = hayro::render(page, &Default::default(), &Default::default()).into_png().unwrap();
+            let image = image::load_from_memory(&png).unwrap().to_rgba8();
+            let ink_x = image.enumerate_pixels().find_map(|(x, _, pixel)| {
+                (pixel[3] > 127 && pixel[0] < 100 && pixel[1] < 100 && pixel[2] < 100).then_some(x)
+            }).expect("exported page should contain annotation ink");
+            let expected_x = f64::from(image.width()) * (0.2 + index as f64 * 0.26);
+            assert!((f64::from(ink_x) - expected_x).abs() < 12.0);
+        }
+    }
+}

@@ -31,7 +31,7 @@
 - [ ] Add quick note capture and an optional document scanning workflow with crop and perspective correction. [Capture](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
 - [ ] Add local audio recording and playback first. Evaluate optional offline transcription separately. [Audio recording](https://support.apple.com/guide/ipad/record-and-transcribe-audio-ipadd0bde806/ipados)
 - [x] ~~Add Markdown export for typed notes.~~
-- [ ] Verify that PDF export includes every annotated page. [Export](https://support.apple.com/en-gb/guide/ipad/ipad50c393a8/26/ipados/26)
+- [x] ~~Verify that PDF export includes every annotated page.~~ Covered by a three-page import, annotation, export and raster check. [Export](https://support.apple.com/en-gb/guide/ipad/ipad50c393a8/26/ipados/26)
 - [ ] Evaluate local note locking and optional equation evaluation. [Notes features](https://support.apple.com/en-lamr/118442)
 
 ## Shaypr visual direction and shape feedback
