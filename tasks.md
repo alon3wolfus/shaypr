@@ -36,7 +36,8 @@
 - [x] ~~Link local notebooks from their library cards.~~ Links currently belong to the local profile and follow file paths.
 - [x] ~~Link local photos, PDFs, and files from notebook cards and preview photo thumbnails.~~
 - [x] ~~Preview the first page of a linked PDF on the notebook card.~~
-- [ ] Add previews for pasted web links and inline previews in the editor. [Attachments and Quick Note](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
+- [x] ~~Show the host and path of pasted web links on notebook cards.~~ The preview is derived locally from the URL.
+- [ ] Add inline attachment previews in the editor. [Attachments and Quick Note](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
 - [x] ~~Add Quick Note capture from the library, the editor menu, and a keyboard shortcut.~~
 - [ ] Add optional document scanning with crop and perspective correction. [Capture](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
 - [ ] Add local audio recording and playback first. Evaluate optional offline transcription separately. [Audio recording](https://support.apple.com/guide/ipad/record-and-transcribe-audio-ipadd0bde806/ipados)

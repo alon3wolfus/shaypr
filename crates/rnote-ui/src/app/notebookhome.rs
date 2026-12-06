@@ -447,9 +447,21 @@ fn notebook_links_button(
             let all: HashMap<String, Vec<String>> = settings.value(KEY).get().unwrap_or_default();
             for link in all.get(&uri).into_iter().flatten() {
                 let target = gio::File::for_uri(link);
-                let Some(path) = target.path() else { continue; };
-                let Some(name) = path.file_name() else { continue; };
-                let extension = path.extension().and_then(|ext| ext.to_str()).unwrap_or("").to_ascii_lowercase();
+                let path = target.path();
+                let website = web_link_label(link);
+                let name = if let Some(path) = &path {
+                    let Some(name) = path.file_name() else { continue; };
+                    name.to_string_lossy().into_owned()
+                } else if let Some(website) = &website {
+                    website.clone()
+                } else {
+                    continue;
+                };
+                let extension = path.as_ref()
+                    .and_then(|path| path.extension())
+                    .and_then(|ext| ext.to_str())
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
                 let native_note = extension == "rnote";
                 let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
                 let is_image = matches!(extension.as_str(), "png" | "jpeg" | "jpg" | "gif" | "webp");
@@ -457,6 +469,7 @@ fn notebook_links_button(
                     "rnote" => "document-edit-symbolic",
                     "pdf" => "application-pdf-symbolic",
                     _ if is_image => "image-x-generic-symbolic",
+                    _ if website.is_some() => "web-browser-symbolic",
                     _ => "text-x-generic-symbolic",
                 };
                 let preview = gtk4::Image::from_icon_name(icon);
@@ -485,9 +498,14 @@ fn notebook_links_button(
                     });
                 }
                 row.append(&preview);
-                let open = gtk4::Button::with_label(&name.to_string_lossy());
+                let open = gtk4::Button::new();
+                open.set_child(Some(&gtk4::Label::builder()
+                    .label(&name)
+                    .max_width_chars(36)
+                    .ellipsize(gtk4::pango::EllipsizeMode::End)
+                    .build()));
                 open.set_hexpand(true);
-                open.set_tooltip_text(path.to_str());
+                open.set_tooltip_text(Some(link));
                 open.connect_clicked(clone!(
                     #[weak] window, #[weak] stack, #[weak] popover,
                     move |_| {
@@ -497,6 +515,13 @@ fn notebook_links_button(
                             stack.set_visible_child_name("editor");
                             glib::spawn_future_local(async move {
                                 window.open_file_w_dialogs(target, None, true).await;
+                            });
+                        } else if website.is_some() {
+                            glib::spawn_future_local(async move {
+                                if let Err(error) = gtk4::UriLauncher::new(&target.uri()).launch_future(Some(&window)).await {
+                                    tracing::warn!("Could not open notebook web link: {error}");
+                                    window.overlays().dispatch_toast_error(&gettext("Could not open web link."));
+                                }
                             });
                         } else {
                             glib::spawn_future_local(async move {
@@ -561,9 +586,41 @@ fn notebook_links_button(
                 }
             ));
             rows.append(&add);
+            let web = gtk4::Entry::builder()
+                .placeholder_text(gettext("Paste a web link and press Enter"))
+                .build();
+            web.connect_activate(clone!(#[weak] popover, #[strong] settings, #[strong] uri, move |entry| {
+                let input = entry.text();
+                let link = input.trim();
+                if web_link_label(link).is_none() {
+                    entry.add_css_class("error");
+                    return;
+                }
+                let mut all: HashMap<String, Vec<String>> = settings.value(KEY).get().unwrap_or_default();
+                let links = all.entry(uri.clone()).or_default();
+                if !links.iter().any(|item| item == link) {
+                    links.push(link.to_owned());
+                    if let Err(error) = settings.set_value(KEY, &all.to_variant()) {
+                        tracing::warn!("Could not save notebook web link: {error}");
+                        return;
+                    }
+                }
+                popover.popdown();
+            }));
+            rows.append(&web);
         }
     ));
     button
+}
+
+fn web_link_label(input: &str) -> Option<String> {
+    let url = glib::Uri::parse(input, glib::UriFlags::NONE).ok()?;
+    let host = url.host().filter(|host| !host.is_empty())?;
+    if !matches!(url.scheme().as_str(), "https" | "http") || url.userinfo().is_some() {
+        return None;
+    }
+    let path = url.path();
+    Some(format!("{host}{}", path.trim_end_matches('/')))
 }
 
 async fn read_pdf_thumbnail(file: &gio::File) -> Option<Vec<u8>> {
@@ -723,6 +780,14 @@ fn install_saved_searches(body: &gtk4::Box, search: &gtk4::SearchEntry, settings
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_accepts_public_web_link_schemes_without_credentials() {
+        assert_eq!(super::web_link_label("https://example.com/notes?q=text").as_deref(), Some("example.com/notes"));
+        assert!(super::web_link_label("https://user@example.com/notes").is_none());
+        assert!(super::web_link_label("file:///tmp/example.rnote").is_none());
+        assert!(super::web_link_label("javascript:alert(1)").is_none());
+    }
+
     #[test]
     fn renders_a_bundled_pdf_to_a_bounded_thumbnail() {
         let pdf = include_bytes!("../../../../misc/screenshots-pages/example-lorem-ispum.pdf");
