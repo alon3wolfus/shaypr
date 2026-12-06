@@ -430,7 +430,7 @@ fn notebook_links_button(
     source: &gio::File,
 ) -> gtk4::MenuButton {
     const KEY: &str = "notebook-links";
-    let button = gtk4::MenuButton::builder().label(gettext("Linked Notes")).build();
+    let button = gtk4::MenuButton::builder().label(gettext("Links & Files")).build();
     let popover = gtk4::Popover::new();
     let rows = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
     popover.set_child(Some(&rows));
@@ -448,8 +448,31 @@ fn notebook_links_button(
             for link in all.get(&uri).into_iter().flatten() {
                 let target = gio::File::for_uri(link);
                 let Some(path) = target.path() else { continue; };
-                let Some(name) = path.file_stem() else { continue; };
+                let Some(name) = path.file_name() else { continue; };
+                let extension = path.extension().and_then(|ext| ext.to_str()).unwrap_or("").to_ascii_lowercase();
+                let native_note = extension == "rnote";
                 let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+                let is_image = matches!(extension.as_str(), "png" | "jpeg" | "jpg" | "gif" | "webp");
+                let icon = match extension.as_str() {
+                    "rnote" => "document-edit-symbolic",
+                    "pdf" => "application-pdf-symbolic",
+                    _ if is_image => "image-x-generic-symbolic",
+                    _ => "text-x-generic-symbolic",
+                };
+                let preview = gtk4::Image::from_icon_name(icon);
+                if is_image {
+                    let target = target.clone();
+                    let preview = preview.downgrade();
+                    glib::spawn_future_local(async move {
+                        if let Ok(stream) = target.read_future(glib::Priority::DEFAULT).await
+                            && let Ok(image) = gtk4::gdk_pixbuf::Pixbuf::from_stream_at_scale_future(&stream, 48, 48, true).await
+                            && let Some(preview) = preview.upgrade()
+                        {
+                            preview.set_paintable(Some(&gtk4::gdk::Texture::for_pixbuf(&image)));
+                        }
+                    });
+                }
+                row.append(&preview);
                 let open = gtk4::Button::with_label(&name.to_string_lossy());
                 open.set_hexpand(true);
                 open.set_tooltip_text(path.to_str());
@@ -458,10 +481,19 @@ fn notebook_links_button(
                     move |_| {
                         let target = target.clone();
                         popover.popdown();
-                        stack.set_visible_child_name("editor");
-                        glib::spawn_future_local(async move {
-                            window.open_file_w_dialogs(target, None, true).await;
-                        });
+                        if native_note {
+                            stack.set_visible_child_name("editor");
+                            glib::spawn_future_local(async move {
+                                window.open_file_w_dialogs(target, None, true).await;
+                            });
+                        } else {
+                            glib::spawn_future_local(async move {
+                                if let Err(error) = gtk4::FileLauncher::new(Some(&target)).launch_future(Some(&window)).await {
+                                    tracing::warn!("Could not open linked file: {error}");
+                                    window.overlays().dispatch_toast_error(&gettext("Could not open linked file."));
+                                }
+                            });
+                        }
                     }
                 ));
                 row.append(&open);
@@ -486,7 +518,7 @@ fn notebook_links_button(
                 row.append(&remove);
                 rows.append(&row);
             }
-            let add = gtk4::Button::with_label(&gettext("Link a Notebook…"));
+            let add = gtk4::Button::with_label(&gettext("Link a Local File…"));
             add.connect_clicked(clone!(
                 #[weak] window, #[weak] popover, #[strong] source, #[strong] settings, #[strong] uri,
                 move |_| {
@@ -495,19 +527,13 @@ fn notebook_links_button(
                     let settings = settings.clone();
                     let uri = uri.clone();
                     glib::spawn_future_local(async move {
-                        let filter = gtk4::FileFilter::new();
-                        filter.set_name(Some(&gettext("Shaypr notebooks")));
-                        filter.add_suffix("rnote");
                         let picker = gtk4::FileDialog::builder()
-                            .title(gettext("Link a Notebook"))
+                            .title(gettext("Link a Local File"))
                             .modal(true)
-                            .default_filter(&filter)
                             .build();
                         picker.set_initial_folder(source.parent().as_ref());
                         let Ok(target) = picker.open_future(Some(&window)).await else { return; };
-                        if target.equal(&source) || target.path().is_none_or(|path| {
-                            !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("rnote"))
-                        }) {
+                        if target.equal(&source) || target.path().is_none() {
                             return;
                         }
                         let mut all: HashMap<String, Vec<String>> = settings.value(KEY).get().unwrap_or_default();
