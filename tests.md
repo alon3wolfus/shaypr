@@ -2,7 +2,7 @@
 
 Use a scratch notebook and a copy of any PDF you annotate. For an input failure, record your writing hand, input device, selected touch mode, and whether the palm or writing tip touched first.
 
-- [ ] **First launch.** Try Skip setup. In a separate fresh profile, set your name and save folder, pick Simple or Advanced, and finish calibration. Check that the calibration surface has room for your whole hand.
+- [ ] **First launch.** Try Skip setup and Open Existing Notebook. In a separate fresh profile, set your name, accent, and save folder. Continue to calibration and try Back, then pick Simple or Advanced. Check that the calibration surface has room for your whole hand.
 - [ ] **Palm calibration.** Write with your finger or passive stylus while moving and lifting your palm at least twice. Confirm setup reports a separate contact. Try both handedness settings and check that the faint writing region leaves room for your natural grip.
 - [ ] **Palm during writing.** Write a line, rest and shift your palm, lift your finger, then start a new line promptly. Look for a long straight connector, stray ink, delayed new strokes, or canvas movement.
 - [ ] **Multitouch and edge handling.** Switch between Write and Navigate, try panning and zooming, and verify the multitouch preference. While writing, touch the toolbar with another contact. Cross the page boundary and return. Check for an unintended button press or line connecting across the boundary.

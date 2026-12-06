@@ -35,6 +35,7 @@ fn palm_measurement(tip: graphene::Point, palm: graphene::Point, right_handed: b
 
 pub(super) fn apply_accent(window: &RnAppWindow, accent: &str) {
     window.add_css_class("shaypr");
+    window.remove_css_class("devel");
     for class in ["accent-indigo", "accent-teal", "accent-coral"] {
         window.remove_css_class(class);
     }
@@ -47,25 +48,38 @@ pub(super) fn apply_accent(window: &RnAppWindow, accent: &str) {
 
 pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
     let editor = AdwApplicationWindowExt::content(window);
-    let fields = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    let fields = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
     fields.add_css_class("shaypr-setup");
+    let header = adw::HeaderBar::new();
+    header.add_css_class("shaypr-header");
+    header.set_title_widget(Some(&adw::WindowTitle::new("Shaypr", &gettext("Set Up"))));
+    fields.append(&header);
+    let steps = gtk4::Stack::builder()
+        .transition_type(gtk4::StackTransitionType::SlideLeftRight)
+        .vexpand(true)
+        .build();
+    fields.append(&steps);
     let rail = gtk4::Box::new(gtk4::Orientation::Vertical, 15);
     rail.add_css_class("shaypr-setup-rail");
-    rail.set_width_request(270);
+    rail.set_width_request(310);
+    rail.set_valign(gtk4::Align::Center);
+    let clamp = adw::Clamp::builder()
+        .maximum_size(510)
+        .tightening_threshold(370)
+        .child(&rail)
+        .build();
     let rail_scroll = gtk4::ScrolledWindow::builder()
         .hscrollbar_policy(gtk4::PolicyType::Never)
-        .min_content_width(314)
-        .max_content_width(340)
-        .hexpand(false)
-        .child(&rail)
+        .hexpand(true)
+        .child(&clamp)
         .build();
     let preview_panel = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
     preview_panel.add_css_class("shaypr-preview-panel");
     preview_panel.set_hexpand(true);
     preview_panel.set_vexpand(true);
-    fields.append(&rail_scroll);
-    fields.append(&preview_panel);
-    let brand = gtk4::Label::new(Some("SHAYPR"));
+    steps.add_named(&rail_scroll, Some("preferences"));
+    steps.add_named(&preview_panel, Some("calibration"));
+    let brand = gtk4::Label::new(Some(&gettext("SETUP 1 OF 2")));
     brand.set_xalign(0.0);
     brand.add_css_class("shaypr-wordmark");
     rail.append(&brand);
@@ -140,12 +154,23 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
     rail.append(&writing_hand);
     rail.append(&hand_buttons);
 
-    let preview_title = gtk4::Label::new(Some(&gettext("Try your pen")));
+    let continue_button = gtk4::Button::with_label(&gettext("Continue to Calibration"));
+    continue_button.add_css_class("suggested-action");
+    continue_button.connect_clicked(clone!(#[weak] steps, move |_| {
+        steps.set_visible_child_name("calibration");
+    }));
+    rail.append(&continue_button);
+
+    let calibration_step = gtk4::Label::new(Some(&gettext("SETUP 2 OF 2")));
+    calibration_step.set_xalign(0.0);
+    calibration_step.add_css_class("shaypr-wordmark");
+    preview_panel.append(&calibration_step);
+    let preview_title = gtk4::Label::new(Some(&gettext("Find your writing space")));
     preview_title.set_xalign(0.0);
     preview_title.add_css_class("shaypr-preview-title");
     preview_panel.append(&preview_title);
     let help = gtk4::Label::new(Some(&gettext(
-        "Write on the guide and lift and rest your palm in a few natural positions.",
+        "Write in the shaded area with your finger or stylus. Lift and rest your palm in a few natural positions.",
     )));
     help.set_xalign(0.0);
     help.set_wrap(true);
@@ -161,6 +186,7 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
     let sample = Rc::new(RefCell::new(Sample::default()));
     let preview = sample.clone();
     let preview_hand = right.clone();
+    let preview_accent = accent.clone();
     right.connect_toggled(clone!(
         #[weak]
         pad,
@@ -186,10 +212,15 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
         }
         let _ = context.stroke();
         let guide_x = if preview_hand.is_active() { 0.08 } else { 0.52 };
-        context.set_source_rgba(0.25, 0.46, 0.85, 0.24);
+        let (red, green, blue) = match preview_accent.selected() {
+            1 => (0.086, 0.545, 0.502),
+            2 => (0.718, 0.318, 0.388),
+            _ => (0.412, 0.341, 0.835),
+        };
+        context.set_source_rgba(red, green, blue, 0.22);
         context.rectangle(f64::from(width) * guide_x, f64::from(height) * 0.30, f64::from(width) * 0.40, f64::from(height) * 0.32);
         let _ = context.fill();
-        context.set_source_rgba(0.16, 0.39, 0.8, 0.95);
+        context.set_source_rgba(red, green, blue, 0.95);
         for point in &preview.borrow().ink {
             context.new_sub_path();
             context.arc(f64::from(point.x()), f64::from(point.y()), 2.0, 0.0, std::f64::consts::TAU);
@@ -276,8 +307,12 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
     pad.add_controller(controller);
 
     let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
-    buttons.set_halign(gtk4::Align::Fill);
-    buttons.set_orientation(gtk4::Orientation::Vertical);
+    buttons.set_halign(gtk4::Align::End);
+    let back = gtk4::Button::with_label(&gettext("Back"));
+    back.connect_clicked(clone!(#[weak] steps, move |_| {
+        steps.set_visible_child_name("preferences");
+    }));
+    buttons.append(&back);
     let skip = gtk4::Button::with_label(&gettext("Skip setup"));
     skip.add_css_class("flat");
     skip.connect_clicked(clone!(
@@ -338,8 +373,21 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
             }
         ));
     }
-    buttons.append(&skip);
-    rail.append(&buttons);
+    header.pack_end(&skip);
+    let open = gtk4::Button::with_label(&gettext("Open Existing Notebook…"));
+    open.add_css_class("flat");
+    open.connect_clicked(clone!(#[weak] window, #[weak] skip, move |_| {
+        skip.emit_clicked();
+        if let Some(action) = window.lookup_action("show-editor") {
+            action.activate(None);
+        }
+        if let Some(action) = window.lookup_action("open-doc") {
+            action.activate(None);
+        }
+    }));
+    rail.append(&open);
+    preview_panel.append(&buttons);
+    steps.set_visible_child_name("preferences");
     AdwApplicationWindowExt::set_content(window, Some(&fields));
 }
 

@@ -8,7 +8,7 @@ Choose **Goodnotes’ notebook workflow** as the reference. The Sweet Setup show
 - [Goodnotes desktop workflow](https://support.goodnotes.com/hc/en-us/articles/7378598719759-Get-Started-With-Goodnotes-for-Android-Windows-and-Web)
 - [Hello Brio’s Notability workflow](https://www.hellobrio.com/blog/note-taking-on-ipad)
 
-## Proposed screens
+## Screen direction
 
 1. **Notebook library.** Open to recent and pinned notebooks, with a clear New Notebook button and a persistent search field. Give cards a useful page preview, title, and last-edited date. Keep a compact list alternative for a large collection. Use the selected local folder and keep direct file opening available.
 2. **Writing desk.** Give the page most of the space. Put the title, page view, and escape back to the library in a short header. Use one compact dock for pen, eraser, highlighter, undo, and the current Write/Navigate state. Show size and color on demand. Keep the dock away from the writing hand and retain a reliable way to move it.
@@ -42,10 +42,10 @@ These ratings cover the notes you supplied in `tasks.md`. They are proposals awa
 - **Shape snapping.** Touch snapping fits straight lines, circles, ellipses, rectangles, triangles, and arrows. A line requires a sufficiently long, nearly straight path and a pause. An arrow uses a shaft and both arrowhead arms in one stroke. Consider arcs, rounded rectangles and additional polygons later. Use geometric fitting, corner/closure checks, live preview and a conservative confidence threshold. Keep an adjustable handle before release and retain freehand ink if uncertain.
 - **Gripes triage.** Treat `gripes.md` as field reports rather than confirmed Shaypr bugs. Prioritize touch and native save recovery on the Latitude, then PDF performance and fidelity. Reproduce tool and platform-specific failures before assigning changes. Existing wins such as stacking, page-setting round trips, and a synthetic PDF undo profile stay checked off.
 
-## Proposed future checklist
+## Verification and future work
 
-- [ ] Approve a notebook library, writing desk and optional first-run flow as one design direction.
+- [x] ~~Implement a notebook library, writing desk and optional two-step first-run flow.~~
 - [ ] Prototype and visually review both wide and narrow layouts, including palette placement for either hand.
-- [ ] Select the ranked feature groups to implement after the redesign review.
+- [x] ~~Prioritize touch and PDF fidelity, then implement the selected local notebook and writing features.~~ See [tasks.md](tasks.md) for shipped items.
 - [ ] Verify the supported hold-to-snap shapes on the Latitude.
 - [ ] Record baseline startup, save/reopen, PDF fidelity and live ink measurements before changing the storage or rendering architecture.

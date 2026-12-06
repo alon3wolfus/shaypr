@@ -276,7 +276,7 @@ toast {
     border-bottom: 1px solid alpha(var(--shaypr-accent), 0.22);
 }
 .shaypr .canvas_scroller {
-    background-color: mix(@window_bg_color, var(--shaypr-accent), 0.12);
+    background-color: mix(@window_bg_color, @window_fg_color, 0.08);
 }
 .shaypr .overlay_toolbar,
 .shaypr .overlay_toolbar_scrollable {
@@ -288,6 +288,8 @@ toast {
 .shaypr.compact-writing-tools .overlay_toolbar {
     padding: 4px;
     border-radius: 14px;
+    border-bottom-width: 3px;
+    border-bottom-color: alpha(var(--shaypr-accent), 0.58);
 }
 .shaypr.compact-writing-tools .overlay_toolbar_scrollable {
     border-radius: 14px;
@@ -299,9 +301,6 @@ toast {
 .shaypr .scriptum-mode-switch:checked {
     background-color: var(--shaypr-accent);
     color: white;
-}
-.shaypr-setup {
-    background-image: linear-gradient(150deg, alpha(var(--shaypr-accent), 0.22), transparent 65%);
 }
 .shaypr-heading {
     font-family: serif;
@@ -317,7 +316,8 @@ toast {
     border-radius: 14px;
     border: 1px solid alpha(var(--shaypr-accent), 0.30);
 }
-.shaypr-setup button.suggested-action {
+.shaypr-setup button.suggested-action,
+.shaypr-library button.suggested-action {
     background-color: var(--shaypr-accent);
     color: white;
     border-radius: 12px;
@@ -326,7 +326,7 @@ toast {
 .shaypr .shaypr-header {
     min-height: 43px;
     background-image: none;
-    background-color: mix(@window_bg_color, var(--shaypr-accent), 0.07);
+    background-color: @window_bg_color;
 }
 
 .shaypr .main_title .title {
@@ -357,9 +357,11 @@ toast {
 }
 
 .shaypr-setup-rail {
-    background-color: mix(@window_bg_color, var(--shaypr-accent), 0.09);
-    border-right: 1px solid alpha(var(--shaypr-accent), 0.18);
-    padding: 26px 22px;
+    margin: 28px 20px;
+    background-color: mix(@window_bg_color, var(--shaypr-accent), 0.07);
+    border: 1px solid alpha(var(--shaypr-accent), 0.24);
+    border-radius: 24px;
+    padding: 26px 24px;
 }
 
 .shaypr-wordmark {
@@ -374,7 +376,7 @@ toast {
 }
 
 .shaypr-preview-panel {
-    padding: 24px 32px 18px;
+    padding: 18px 24px;
 }
 
 .shaypr-preview-title,

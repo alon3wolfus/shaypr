@@ -226,7 +226,9 @@ fn refresh_library(
                 let path = child.path();
                 let kind = child.file_type().await;
                 if kind.as_ref().is_ok_and(|kind| kind.is_dir()) {
-                    folders.push(path);
+                    if !child.file_name().to_string_lossy().starts_with('.') {
+                        folders.push(path);
+                    }
                     continue;
                 }
                 if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("rnote"))
@@ -250,7 +252,13 @@ fn refresh_library(
         folders.sort();
         for folder in &folders {
             let Some(name) = folder.file_name() else { continue; };
-            let button = gtk4::Button::with_label(&name.to_string_lossy());
+            let button = gtk4::Button::new();
+            let face = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+            face.append(&gtk4::Image::from_icon_name("folder-symbolic"));
+            let label = gtk4::Label::new(Some(&name.to_string_lossy()));
+            label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            face.append(&label);
+            button.set_child(Some(&face));
             button.set_widget_name(&name.to_string_lossy());
             button.add_css_class("shaypr-notebook-card");
             let folder = folder.clone();
@@ -267,7 +275,7 @@ fn refresh_library(
         if entries.is_empty() && folders.is_empty() {
             status.set_text(&gettext("Open a notebook or create your first one."));
         } else {
-            status.set_text(&format!("{} · {}", gettext("On this device"), entries.len()));
+            status.set_text(&format!("{} · {}    {} · {}", gettext("Notebooks"), entries.len(), gettext("Folders"), folders.len()));
         }
         let current = window.active_tab_canvas().and_then(|canvas| canvas.output_file());
         let mut previews = Vec::new();

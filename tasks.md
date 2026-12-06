@@ -71,7 +71,7 @@
 - [x] ~~Confirm workspace removal and make it clear whether the action removes a shortcut or files.~~ [Rnote confirmation request](https://github.com/flxzt/rnote/issues/1866)
 - [x] ~~Include local PDF text in search results and open matches at the matching page.~~ Uses optional pdftotext and opens the first matching page in a new annotation tab. [Joplin PDF search request](https://github.com/laurent22/joplin/issues/485)
 - [x] ~~Shortlist distinct themes from real note apps.~~
-- [ ] Choose a direction and redesign both the editor and first-run flow around it.
+- [x] ~~Apply the notebook library and writing-desk direction, with optional preferences and a separate full-window calibration step.~~
 - [ ] During testing, close the previous Shaypr window normally before opening a fresh one and respect any save prompt.
 
 ### Theme shortlist
@@ -338,7 +338,7 @@ also reduce the time to disappear the region to even lower its happening very of
 ## Latest review
 
 - [x] ~~Review both supplied design references and rank the proposed features in redesign.md.~~
-- [ ] Review and pick future items from [redesign.md](redesign.md) before implementation.
+- [x] ~~Review and prioritize the future ideas in~~ [redesign.md](redesign.md). The next verification pass prioritizes real touchscreen input, followed by PDF timing and visual review.
 - [x] ~~Extend hold-to-snap with ellipses, triangles, rectangles, and arrows.~~
 - [ ] Verify all hold-to-snap shapes on the Latitude.
 - [x] ~~Cut the touch-region release time and accept obvious restarts away from the palm sooner.~~
