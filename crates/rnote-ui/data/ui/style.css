@@ -264,6 +264,7 @@ toast {
 
 .shaypr {
     --shaypr-accent: #6957d5;
+    font-family: "JetBrains Mono", "JetBrainsMono Nerd Font", monospace;
 }
 .shaypr.accent-teal {
     --shaypr-accent: #168b80;
@@ -303,7 +304,6 @@ toast {
     color: white;
 }
 .shaypr-heading {
-    font-family: serif;
     font-size: 38px;
     font-weight: 700;
 }
@@ -330,7 +330,6 @@ toast {
 }
 
 .shaypr .main_title .title {
-    font-family: serif;
     font-size: 17px;
     font-weight: 700;
 }
@@ -385,7 +384,6 @@ toast {
 }
 
 .shaypr-preview-title {
-    font-family: serif;
     font-size: 31px;
 }
 
@@ -402,7 +400,6 @@ toast {
     padding: 22px 30px 16px;
 }
 .shaypr-library-heading {
-    font-family: serif;
     font-size: 32px;
     font-weight: 700;
 }

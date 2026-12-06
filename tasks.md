@@ -337,6 +337,7 @@ as for the grips regarding things , ive put it in gripes.md
 
 also reduce the time to disappear the region to even lower its happening very often that my touches are ignored cause the square is taking too long to disappear, even tho its all the way on the left side of the written stuff
 ## Latest review
+- [x] ~~Use JetBrains Mono for the interface and verify the writing desk layout.~~ Uses the locally installed Nerd Font variant when available.
 - [x] ~~Fix rectangle, triangle, and arrow recognition from sparse and uneven touch input.~~ Touch-stroke regression tests exercise snapping and commit.
 - [x] ~~Rebuild the writing desk shell with separate notebook and writing rows, a labelled touch dock, and a dedicated Library route.~~
 
