@@ -169,6 +169,7 @@
       <default>0.0</default>
       <summary>Calibrated writing region height in logical pixels</summary>
     </key>
+    <key name="notebook-sort" type="u"><range min="0" max="2"/><default>0</default></key>
     <key name="pinned-notes" type="as"><default>[]</default></key>
     <key name="display-name" type="s"><default>''</default></key>
     <key name="default-save-folder" type="s"><default>''</default></key>

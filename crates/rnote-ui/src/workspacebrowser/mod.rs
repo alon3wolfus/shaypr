@@ -40,6 +40,8 @@ mod imp {
         #[template_child]
         pub(crate) files_scroller: TemplateChild<ScrolledWindow>,
         #[template_child]
+        pub(crate) note_sort: TemplateChild<gtk4::DropDown>,
+        #[template_child]
         pub(crate) files_search: TemplateChild<gtk4::SearchEntry>,
         #[template_child]
         pub(crate) pin_note: TemplateChild<Button>,
@@ -59,7 +61,7 @@ mod imp {
 
     impl Default for RnWorkspaceBrowser {
         fn default() -> Self {
-            let dir_list = DirectoryList::new(Some("standard::*"), None as Option<&gio::File>);
+            let dir_list = DirectoryList::new(Some("standard::*,time::modified,time::modified-usec,time::created,time::created-usec"), None as Option<&gio::File>);
             dir_list.set_monitored(true);
 
             Self {
@@ -71,6 +73,7 @@ mod imp {
                 dir_box: TemplateChild::<gtk4::Box>::default(),
                 corner_filler: TemplateChild::<Separator>::default(),
                 files_scroller: TemplateChild::<ScrolledWindow>::default(),
+                note_sort: TemplateChild::default(),
                 files_search: TemplateChild::default(),
                 pin_note: TemplateChild::default(),
                 files_listview: TemplateChild::<ListView>::default(),
@@ -252,6 +255,27 @@ impl RnWorkspaceBrowser {
         });
         let notes_sorter = MultiSorter::new();
         notes_sorter.append(pin_sorter.clone());
+        let picker = imp.note_sort.get();
+        if let Some(settings) = appwindow.app().app_settings() {
+            settings.bind("notebook-sort", &picker, "selected").build();
+        }
+        let date_sorter = CustomSorter::new(clone!(
+            #[weak]
+            picker,
+            #[upgrade_or]
+            gtk4::Ordering::Equal,
+            move |a, b| {
+                let Some(a) = a.downcast_ref::<gio::FileInfo>() else { return gtk4::Ordering::Equal; };
+                let Some(b) = b.downcast_ref::<gio::FileInfo>() else { return gtk4::Ordering::Equal; };
+                order_note_dates(a, b, picker.selected()).into()
+            }
+        ));
+        picker.connect_selected_notify(clone!(
+            #[weak]
+            date_sorter,
+            move |_| date_sorter.changed(SorterChange::Different)
+        ));
+        notes_sorter.append(date_sorter);
         notes_sorter.append(create_human_numeric_sorter());
         let files_sorter = create_files_sorter();
 
@@ -595,6 +619,21 @@ fn create_notes_filter() -> EveryFilter {
     every_filter
 }
 
+fn order_note_dates(a: &gio::FileInfo, b: &gio::FileInfo, mode: u32) -> std::cmp::Ordering {
+    let (seconds, micros) = match mode {
+        1 => ("time::modified", "time::modified-usec"),
+        2 => ("time::created", "time::created-usec"),
+        _ => return std::cmp::Ordering::Equal,
+    };
+    let timestamp = |info: &gio::FileInfo| {
+        info.has_attribute(seconds).then(|| (
+            info.attribute_uint64(seconds),
+            info.attribute_uint32(micros),
+        ))
+    };
+    timestamp(b).cmp(&timestamp(a))
+}
+
 fn note_uri(item: &glib::Object) -> Option<glib::GString> {
     let info = item.downcast_ref::<gio::FileInfo>()?;
     let file = info.attribute_object("standard::file")?.downcast::<gio::File>().ok()?;
@@ -689,6 +728,19 @@ fn create_human_numeric_sorter() -> CustomSorter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn date_sort_uses_the_requested_timestamp_and_places_missing_dates_last() {
+        use std::cmp::Ordering::{Equal, Greater, Less};
+        let first = gio::FileInfo::new();
+        first.set_attribute_uint64("time::modified", 150);
+        first.set_attribute_uint64("time::created", 70);
+        let second = gio::FileInfo::new();
+        second.set_attribute_uint64("time::modified", 100);
+        assert_eq!(order_note_dates(&first, &second, 0), Equal);
+        assert_eq!(order_note_dates(&first, &second, 1), Less);
+        assert_eq!(order_note_dates(&second, &first, 2), Greater);
+    }
 
     #[test]
     fn pinning_only_accepts_native_note_files() {

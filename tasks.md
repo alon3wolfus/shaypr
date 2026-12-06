@@ -22,7 +22,8 @@
 ### Local notebook features inspired by iPad Notes
 
 - [x] ~~Add persistent pins for notes in the current folder.~~
-- [ ] Add local folders, recent notes, and sort controls. [Folders and pinning](https://support.apple.com/en-hk/guide/ipad/ipadc44c8c4a/ipados)
+- [x] ~~Add notebook sorting by title, recently edited, or recently created.~~
+- [ ] Add a recent notes list and improve navigation of local folders. [Folders and pinning](https://support.apple.com/en-hk/guide/ipad/ipadc44c8c4a/ipados)
 - [ ] Add tags, tag filtering, and saved searches using tags, dates, and attachment types. [Tags](https://support.apple.com/en-gb/guide/ipad/ipadf688557f/26/ipados/26) · [Smart Folders](https://support.apple.com/en-gb/guide/ipad/ipad0a267d6e/ipados)
 - [x] ~~Add quick filename search in the notebook browser.~~
 - [ ] Index note names and typed text locally. Evaluate offline OCR for scanned pages and handwriting search as separate work. [Handwriting](https://support.apple.com/guide/ipad/add-drawings-and-handwriting-ipada87a6078/ipados)
