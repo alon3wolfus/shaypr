@@ -619,6 +619,16 @@ impl RnAppWindow {
         self.main_header().main_title().set_subtitle(&subtitle);
     }
 
+    pub(crate) fn record_recent_note(&self, file: &gio::File) {
+        let Some(settings) = self.app().app_settings() else { return; };
+        let uri = file.uri();
+        let previous = settings.strv("recent-notes");
+        let recent = recent_note_order(uri.as_str(), previous.iter().map(|item| item.as_str()));
+        if let Err(error) = settings.set_strv("recent-notes", recent) {
+            tracing::warn!(?error, "Could not record the recent note");
+        }
+    }
+
     /// Open the file, with import dialogs when appropriate.
     ///
     /// When the file is a rnote save file, `rnote_file_new_tab` determines if a new tab is opened,
@@ -670,6 +680,7 @@ impl RnAppWindow {
                 // If the file is already opened in a tab, simply switch to it
                 if let Some(page) = self.tabs_query_file_opened(input_file_path) {
                     self.overlays().tabview().set_selected_page(&page);
+                    self.record_recent_note(&input_file);
                     false
                 } else {
                     let (rnote_file_new_tab, wrapper) =
@@ -697,6 +708,7 @@ impl RnAppWindow {
                         self.append_wrapper_new_tab(&wrapper);
                     }
                     self.handle_widget_flags(widget_flags, &wrapper.canvas());
+                    self.record_recent_note(&input_file);
                     true
                 }
             }
@@ -1094,4 +1106,15 @@ impl RnAppWindow {
 
         Ok(())
     }
+}
+
+
+fn recent_note_order<'a>(opened: &'a str, previous: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
+    std::iter::once(opened).chain(previous.filter(|uri| *uri != opened)).take(12).collect()
+}
+
+#[test]
+fn recent_note_order_moves_reopened_notes_to_the_top_and_caps_history() {
+    assert_eq!(recent_note_order("b", ["a", "b", "c"].into_iter()), ["b", "a", "c"]);
+    assert_eq!(recent_note_order("opened", std::iter::repeat("older")).len(), 12);
 }

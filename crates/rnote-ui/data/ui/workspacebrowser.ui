@@ -97,6 +97,14 @@
               </object>
             </child>
             <child>
+              <object class="GtkMenuButton" id="recent_notes">
+                <property name="label" translatable="yes">Recent Notes</property>
+                <property name="margin-start">10</property>
+                <property name="margin-end">10</property>
+                <property name="margin-bottom">6</property>
+              </object>
+            </child>
+            <child>
               <object class="GtkDropDown" id="note_sort">
                 <property name="tooltip-text" translatable="yes">Sort notes</property>
                 <property name="margin-start">10</property>

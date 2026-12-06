@@ -40,6 +40,8 @@ mod imp {
         #[template_child]
         pub(crate) files_scroller: TemplateChild<ScrolledWindow>,
         #[template_child]
+        pub(crate) recent_notes: TemplateChild<gtk4::MenuButton>,
+        #[template_child]
         pub(crate) note_sort: TemplateChild<gtk4::DropDown>,
         #[template_child]
         pub(crate) files_search: TemplateChild<gtk4::SearchEntry>,
@@ -73,6 +75,7 @@ mod imp {
                 dir_box: TemplateChild::<gtk4::Box>::default(),
                 corner_filler: TemplateChild::<Separator>::default(),
                 files_scroller: TemplateChild::<ScrolledWindow>::default(),
+                recent_notes: TemplateChild::default(),
                 note_sort: TemplateChild::default(),
                 files_search: TemplateChild::default(),
                 pin_note: TemplateChild::default(),
@@ -232,8 +235,51 @@ impl RnWorkspaceBrowser {
         }));
     }
 
+    fn setup_recent_notes(&self, appwindow: &RnAppWindow) {
+        let button = self.imp().recent_notes.get();
+        let Some(settings) = appwindow.app().app_settings() else {
+            button.set_visible(false);
+            return;
+        };
+        let action = gio::SimpleAction::new("open-recent-note", Some(glib::VariantTy::STRING));
+        action.connect_activate(clone!(
+            #[weak]
+            appwindow,
+            move |_, parameter| {
+                let Some(uri) = parameter.and_then(|value| value.str()) else { return; };
+                let file = gio::File::for_uri(uri);
+                if file.path().is_some() {
+                    glib::spawn_future_local(async move {
+                        appwindow.open_file_w_dialogs(file, None, true).await;
+                    });
+                }
+            }
+        ));
+        self.imp().action_group.add_action(&action);
+
+        let refresh = {
+            let button = button.downgrade();
+            move |settings: &gio::Settings| {
+                let Some(button) = button.upgrade() else { return; };
+                let menu = gio::Menu::new();
+                for uri in settings.strv("recent-notes").iter() {
+                    let file = gio::File::for_uri(uri.as_str());
+                    let Some(name) = file.basename() else { continue; };
+                    let item = gio::MenuItem::new(Some(&name.to_string_lossy()), None);
+                    item.set_action_and_target_value(Some("workspacebrowser.open-recent-note"), Some(&uri.as_str().to_variant()));
+                    menu.append_item(&item);
+                }
+                button.set_sensitive(menu.n_items() != 0);
+                button.set_menu_model(Some(&menu));
+            }
+        };
+        refresh(&settings);
+        settings.connect_changed(Some("recent-notes"), move |settings, _| refresh(settings));
+    }
+
     fn setup_files_list(&self, appwindow: &RnAppWindow) {
         let imp = self.imp();
+        self.setup_recent_notes(appwindow);
 
         let folders_filter = create_folders_filter();
         let notes_filter = create_notes_filter();

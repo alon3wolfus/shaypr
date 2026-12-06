@@ -89,6 +89,7 @@ pub(crate) async fn dialog_save_doc_as(appwindow: &RnAppWindow, canvas: &RnCanva
 
             match canvas.save_document_to_file(&selected_file).await {
                 Ok(true) => {
+                    appwindow.record_recent_note(&selected_file);
                     appwindow.overlays().dispatch_toast_text(
                         &gettext("Saved document successfully"),
                         crate::overlays::TEXT_TOAST_TIMEOUT_DEFAULT,
