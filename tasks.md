@@ -31,7 +31,7 @@
 - [ ] Add saved searches using tags, dates, and attachment types. [Tags](https://support.apple.com/en-gb/guide/ipad/ipadf688557f/26/ipados/26) · [Smart Folders](https://support.apple.com/en-gb/guide/ipad/ipad0a267d6e/ipados)
 - [x] ~~Add quick filename search in the notebook browser.~~
 - [x] ~~Index note names and typed text locally in the active notebook folder.~~
-- [ ] Evaluate offline OCR for scanned pages and handwriting search. [Handwriting](https://support.apple.com/guide/ipad/add-drawings-and-handwriting-ipada87a6078/ipados)
+- [x] ~~Evaluate offline OCR for scanned pages and handwriting search.~~ Printed sample measured at 96.1% ordered word similarity in 0.95 s on a single 180 DPI page using installed Tesseract English data. The handwritten lecture sample produced largely unusable text in both a screenshot crop and a native render. Keep printed scan OCR and handwriting recognition as separate features. [Handwriting](https://support.apple.com/guide/ipad/add-drawings-and-handwriting-ipada87a6078/ipados)
 - [ ] Add rich text blocks, checklists, tables, and collapsible headings alongside handwriting. [Formatting](https://support.apple.com/en-in/guide/ipad/ipad99e3f0bb/ipados)
 - [ ] Add links between notes and previews for pasted links, photos, PDFs, and files. [Attachments and Quick Note](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
 - [ ] Add quick note capture and an optional document scanning workflow with crop and perspective correction. [Capture](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
