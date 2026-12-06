@@ -430,13 +430,14 @@ fn refresh_library(
     });
 }
 
+const NOTEBOOK_LINKS_KEY: &str = "notebook-links";
+
 fn notebook_links_button(
     window: &RnAppWindow,
     stack: &gtk4::Stack,
     settings: &gio::Settings,
     source: Option<gio::File>,
 ) -> gtk4::MenuButton {
-    const KEY: &str = "notebook-links";
     let button = gtk4::MenuButton::builder().label(gettext("Links & Files")).build();
     let popover = gtk4::Popover::new();
     let rows = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
@@ -459,7 +460,7 @@ fn notebook_links_button(
                 return;
             };
             let uri = source.uri().to_string();
-            let all: HashMap<String, Vec<String>> = settings.value(KEY).get().unwrap_or_default();
+            let all: HashMap<String, Vec<String>> = settings.value(NOTEBOOK_LINKS_KEY).get().unwrap_or_default();
             for link in all.get(&uri).into_iter().flatten() {
                 let target = gio::File::for_uri(link);
                 let path = target.path();
@@ -478,11 +479,13 @@ fn notebook_links_button(
                     .unwrap_or("")
                     .to_ascii_lowercase();
                 let native_note = extension == "rnote";
+                let audio = matches!(extension.as_str(), "wav" | "ogg" | "opus" | "mp3" | "flac" | "m4a");
                 let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
                 let is_image = matches!(extension.as_str(), "png" | "jpeg" | "jpg" | "gif" | "webp");
                 let icon = match extension.as_str() {
                     "rnote" => "document-edit-symbolic",
                     "pdf" => "application-pdf-symbolic",
+                    _ if audio => "audio-x-generic-symbolic",
                     _ if is_image => "image-x-generic-symbolic",
                     _ if website.is_some() => "web-browser-symbolic",
                     _ => "text-x-generic-symbolic",
@@ -522,7 +525,7 @@ fn notebook_links_button(
                 open.set_hexpand(true);
                 open.set_tooltip_text(Some(link));
                 open.connect_clicked(clone!(
-                    #[weak] window, #[weak] stack, #[weak] popover,
+                    #[weak] window, #[weak] stack, #[weak] popover, #[strong] name,
                     move |_| {
                         let target = target.clone();
                         popover.popdown();
@@ -531,6 +534,8 @@ fn notebook_links_button(
                             glib::spawn_future_local(async move {
                                 window.open_file_w_dialogs(target, None, true).await;
                             });
+                        } else if audio {
+                            play_recording(&window, &target, &name);
                         } else if website.is_some() {
                             glib::spawn_future_local(async move {
                                 if let Err(error) = gtk4::UriLauncher::new(&target.uri()).launch_future(Some(&window)).await {
@@ -554,14 +559,14 @@ fn notebook_links_button(
                 remove.connect_clicked(clone!(
                     #[weak] popover, #[strong] settings, #[strong] uri, #[strong] link,
                     move |_| {
-                        let mut all: HashMap<String, Vec<String>> = settings.value(KEY).get().unwrap_or_default();
+                        let mut all: HashMap<String, Vec<String>> = settings.value(NOTEBOOK_LINKS_KEY).get().unwrap_or_default();
                         if let Some(links) = all.get_mut(&uri) {
                             links.retain(|item| item != &link);
                             if links.is_empty() {
                                 all.remove(&uri);
                             }
                         }
-                        if let Err(error) = settings.set_value(KEY, &all.to_variant()) {
+                        if let Err(error) = settings.set_value(NOTEBOOK_LINKS_KEY, &all.to_variant()) {
                             tracing::warn!("Could not remove notebook link: {error}");
                         }
                         popover.popdown();
@@ -588,12 +593,12 @@ fn notebook_links_button(
                         if target.equal(&source) || target.path().is_none() {
                             return;
                         }
-                        let mut all: HashMap<String, Vec<String>> = settings.value(KEY).get().unwrap_or_default();
+                        let mut all: HashMap<String, Vec<String>> = settings.value(NOTEBOOK_LINKS_KEY).get().unwrap_or_default();
                         let links = all.entry(uri).or_default();
                         let target = target.uri().to_string();
                         if !links.contains(&target) {
                             links.push(target);
-                            if let Err(error) = settings.set_value(KEY, &all.to_variant()) {
+                            if let Err(error) = settings.set_value(NOTEBOOK_LINKS_KEY, &all.to_variant()) {
                                 tracing::warn!("Could not save notebook link: {error}");
                             }
                         }
@@ -601,6 +606,17 @@ fn notebook_links_button(
                 }
             ));
             rows.append(&add);
+            let record = gtk4::Button::with_label(&gettext("Record Audio…"));
+            record.set_sensitive(glib::find_program_in_path("ffmpeg").is_some());
+            record.set_tooltip_text(Some(&gettext("Save a recording from the default microphone")));
+            record.connect_clicked(clone!(
+                #[weak] window, #[weak] popover, #[strong] settings, #[strong] source,
+                move |_| {
+                    popover.popdown();
+                    glib::spawn_future_local(record_audio(window, settings.clone(), source.clone()));
+                }
+            ));
+            rows.append(&record);
             let web = gtk4::Entry::builder()
                 .placeholder_text(gettext("Paste a web link and press Enter"))
                 .build();
@@ -611,11 +627,11 @@ fn notebook_links_button(
                     entry.add_css_class("error");
                     return;
                 }
-                let mut all: HashMap<String, Vec<String>> = settings.value(KEY).get().unwrap_or_default();
+                let mut all: HashMap<String, Vec<String>> = settings.value(NOTEBOOK_LINKS_KEY).get().unwrap_or_default();
                 let links = all.entry(uri.clone()).or_default();
                 if !links.iter().any(|item| item == link) {
                     links.push(link.to_owned());
-                    if let Err(error) = settings.set_value(KEY, &all.to_variant()) {
+                    if let Err(error) = settings.set_value(NOTEBOOK_LINKS_KEY, &all.to_variant()) {
                         tracing::warn!("Could not save notebook web link: {error}");
                         return;
                     }
@@ -626,6 +642,126 @@ fn notebook_links_button(
         }
     ));
     button
+}
+
+async fn record_audio(window: RnAppWindow, settings: gio::Settings, source: gio::File) {
+    let Some(ffmpeg) = glib::find_program_in_path("ffmpeg") else { return; };
+    let picker = gtk4::FileDialog::builder()
+        .title(gettext("Save Audio Recording"))
+        .initial_name("Recording.wav")
+        .modal(true)
+        .build();
+    picker.set_initial_folder(source.parent().as_ref());
+    let Ok(file) = picker.save_future(Some(&window)).await else { return; };
+    let Some(path) = file.path() else { return; };
+    if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("wav")) {
+        window.overlays().dispatch_toast_error(&gettext("Choose a local filename ending in .wav."));
+        return;
+    }
+
+    use std::ffi::OsStr;
+    let args = [
+        ffmpeg.as_os_str(),
+        OsStr::new("-hide_banner"),
+        OsStr::new("-loglevel"),
+        OsStr::new("error"),
+        OsStr::new("-n"),
+        OsStr::new("-f"),
+        OsStr::new("pulse"),
+        OsStr::new("-i"),
+        OsStr::new("default"),
+        OsStr::new("-f"),
+        OsStr::new("wav"),
+        path.as_os_str(),
+    ];
+    let process = match gio::Subprocess::newv(
+        &args,
+        gio::SubprocessFlags::STDIN_PIPE | gio::SubprocessFlags::STDOUT_SILENCE,
+    ) {
+        Ok(process) => process,
+        Err(error) => {
+            tracing::warn!("Could not start audio recording: {error}");
+            window.overlays().dispatch_toast_error(&gettext("Could not start audio recording."));
+            return;
+        }
+    };
+
+    let stop = gtk4::Button::with_label(&gettext("Stop and Save"));
+    stop.add_css_class("suggested-action");
+    let controls = gtk4::Box::new(gtk4::Orientation::Vertical, 16);
+    controls.set_margin_top(24);
+    controls.set_margin_bottom(24);
+    controls.set_margin_start(24);
+    controls.set_margin_end(24);
+    controls.append(&gtk4::Label::new(Some(&gettext("Recording from the default microphone"))));
+    controls.append(&stop);
+    let dialog = gtk4::Window::builder()
+        .title(gettext("Audio Recording"))
+        .transient_for(&window)
+        .modal(true)
+        .child(&controls)
+        .build();
+    dialog.connect_close_request(clone!(#[weak] stop, #[upgrade_or] glib::Propagation::Stop,
+        move |_| {
+            if stop.is_sensitive() {
+                stop.emit_clicked();
+            }
+            glib::Propagation::Stop
+        }
+    ));
+    stop.connect_clicked(clone!(#[strong] process, move |stop| {
+        stop.set_sensitive(false);
+        if let Some(input) = process.stdin_pipe() {
+            glib::spawn_future_local(async move {
+                if let Err((_, error)) = input.write_all_future(b"q\n", glib::Priority::DEFAULT).await {
+                    tracing::warn!("Could not signal the audio recorder: {error}");
+                }
+            });
+        }
+    }));
+    dialog.present();
+    let result = process.wait_check_future().await;
+    dialog.destroy();
+    if let Err(error) = result {
+        tracing::warn!("Audio recording failed: {error}");
+        window.overlays().dispatch_toast_error(&gettext("Could not save the recording. Check the microphone and choose a new filename."));
+        return;
+    }
+
+    let mut links: HashMap<String, Vec<String>> =
+        settings.value(NOTEBOOK_LINKS_KEY).get().unwrap_or_default();
+    let files = links.entry(source.uri().to_string()).or_default();
+    let uri = file.uri().to_string();
+    if !files.contains(&uri) {
+        files.push(uri);
+        if let Err(error) = settings.set_value(NOTEBOOK_LINKS_KEY, &links.to_variant()) {
+            tracing::warn!("Could not link audio recording: {error}");
+            window.overlays().dispatch_toast_error(&gettext("The recording was saved but could not be linked."));
+        }
+    }
+}
+
+fn play_recording(window: &RnAppWindow, file: &gio::File, name: &str) {
+    let media = gtk4::MediaFile::for_file(file);
+    let controls = gtk4::MediaControls::new(Some(&media));
+    let playback = gtk4::Window::builder()
+        .title(name)
+        .transient_for(window)
+        .default_width(340)
+        .child(&controls)
+        .build();
+    media.connect_error_notify(clone!(#[weak] playback, #[weak] window, move |media| {
+        if let Some(error) = media.error() {
+            tracing::warn!("Could not play recording: {error}");
+            window.overlays().dispatch_toast_error(&gettext("Could not play the audio file."));
+            playback.close();
+        }
+    }));
+    playback.connect_close_request(move |_| {
+        media.pause();
+        glib::Propagation::Proceed
+    });
+    playback.present();
 }
 
 fn web_link_label(input: &str) -> Option<String> {
