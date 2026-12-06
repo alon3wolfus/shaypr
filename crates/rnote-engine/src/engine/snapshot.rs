@@ -53,7 +53,7 @@ impl EngineSnapshot {
     /// Returns typed text with its original capitalization.
     pub fn typed_text(&self) -> String {
         self.stroke_components.values().filter_map(|stroke| match stroke.as_ref() {
-            Stroke::TextStroke(text) => Some(text.text.as_str()),
+            Stroke::TextStroke(text) => Some(text.full_text()),
             _ => None,
         }).collect::<Vec<_>>().join("\n")
     }

@@ -18,7 +18,7 @@
 - [x] ~~Separate the notebook home from the writing desk and add pinned, recent, and folder views.~~
 - [x] ~~Show the current notebook and a typed text preview in the library.~~
 - [x] ~~Add artwork and handwriting thumbnails to notebook previews.~~
-- [ ] Keep the page prominent with a compact toolbar and consistent Shaypr accents.
+- [x] ~~Compact the Simple writing controls and use the Shaypr accent for active tools.~~
 - [x] ~~Prototype hold-to-shape with geometric line and circle fitting, a stationary-tip trigger, and adjustable snapping before release.~~
 
 ### Local notebook features inspired by iPad Notes
@@ -28,18 +28,28 @@
 - [x] ~~Add a persistent recent notes list for opened and newly saved native notes.~~
 - [x] ~~Browse nested local folders from the library and navigate back to its root.~~ [Folders and pinning](https://support.apple.com/en-hk/guide/ipad/ipadc44c8c4a/ipados)
 - [x] ~~Add local notebook tags and filtering by tag.~~
-- [ ] Add saved searches using tags, dates, and attachment types. [Tags](https://support.apple.com/en-gb/guide/ipad/ipadf688557f/26/ipados/26) · [Smart Folders](https://support.apple.com/en-gb/guide/ipad/ipad0a267d6e/ipados)
+- [x] ~~Save library searches by title, tags, modification dates, and bitmap or vector content.~~ [Tags](https://support.apple.com/en-gb/guide/ipad/ipadf688557f/26/ipados/26) · [Smart Folders](https://support.apple.com/en-gb/guide/ipad/ipad0a267d6e/ipados)
 - [x] ~~Add quick filename search in the notebook browser.~~
 - [x] ~~Index note names and typed text locally in the active notebook folder.~~
 - [x] ~~Evaluate offline OCR for scanned pages and handwriting search.~~ Printed sample measured at 96.1% ordered word similarity in 0.95 s on a single 180 DPI page using installed Tesseract English data. The handwritten lecture sample produced largely unusable text in both a screenshot crop and a native render. Keep printed scan OCR and handwriting recognition as separate features. [Handwriting](https://support.apple.com/guide/ipad/add-drawings-and-handwriting-ipada87a6078/ipados)
-- [ ] Add rich text blocks, checklists, tables, and collapsible headings alongside handwriting. [Formatting](https://support.apple.com/en-in/guide/ipad/ipad99e3f0bb/ipados)
-- [ ] Add links between notes and previews for pasted links, photos, PDFs, and files. [Attachments and Quick Note](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
+- [x] ~~Add title, heading, and body presets and toggleable typed checklist items.~~
+- [x] ~~Insert a table from tab-separated values as editable text cells and grid lines.~~
+- [x] ~~Fold or unfold the body below the first line of a typed block.~~ Native files preserve the fold and search and Markdown include hidden text. [Formatting](https://support.apple.com/en-in/guide/ipad/ipad99e3f0bb/ipados)
+- [x] ~~Link local notebooks from their library cards.~~ Links currently belong to the local profile and follow file paths.
+- [x] ~~Link local photos, PDFs, and files from notebook cards and preview photo thumbnails.~~
+- [x] ~~Preview the first page of a linked PDF on the notebook card.~~
+- [x] ~~Show the host and path of pasted web links on notebook cards.~~ The preview is derived locally from the URL.
+- [x] ~~Make the active notebook’s Links & Files previews available from the writing toolbar.~~
+- [x] ~~Insert linked photo and PDF previews, or text labels for other links and files, onto the page.~~ Open the source from Links & Files. [Attachments and Quick Note](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
 - [x] ~~Add Quick Note capture from the library, the editor menu, and a keyboard shortcut.~~
-- [ ] Add optional document scanning with crop and perspective correction. [Capture](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
-- [ ] Add local audio recording and playback first. Evaluate optional offline transcription separately. [Audio recording](https://support.apple.com/guide/ipad/record-and-transcribe-audio-ipadd0bde806/ipados)
+- [x] ~~Crop and correct the perspective of an imported document photo before inserting it.~~ Uses an existing image file as input. [Capture](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
+- [x] ~~Add local audio recording and playback.~~ Capture uses installed FFmpeg and the default PulseAudio-compatible microphone. Playback uses GTK media controls.
+- [x] ~~Evaluate optional offline audio transcription.~~ Compare a quantized Whisper.cpp model for batch lecture transcription with a small Vosk model for live single-language captions. Both can run locally on CPU. The installed FFmpeg has neither a Whisper nor an ASR filter, and neither standalone recognizer or model was available locally, so accuracy and speed are unmeasured. Prototype batch mode against a short consented recording before adding a model download or a live capture path. [Whisper.cpp](https://github.com/ggml-org/whisper.cpp) · [Vosk models](https://alphacephei.com/vosk/models)
 - [x] ~~Add Markdown export for typed notes.~~
 - [x] ~~Verify that PDF export includes every annotated page.~~ Covered by a three-page import, annotation, export and raster check. [Export](https://support.apple.com/en-gb/guide/ipad/ipad50c393a8/26/ipados/26)
-- [ ] Evaluate local note locking and optional equation evaluation. [Notes features](https://support.apple.com/en-lamr/118442)
+- [x] ~~Evaluate local note locking and optional equation evaluation.~~
+  - A password prompt over a regular note would leave plaintext on disk. A viable locked format needs a versioned encrypted container, authenticated encryption through a maintained library, a memory-hard password KDF, and explicit handling of autosave, thumbnails, search indexes, and attachments. The current native save and autosave paths would both need to write that container. [OWASP cryptographic storage](https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html) · [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+  - For typed arithmetic, start with an explicit Evaluate Selection action using a numeric expression parser such as meval. Limit input length, reject non-finite results, and insert the result only through ordinary undoable text editing. Handwritten math requires a separate recognizer. [meval](https://github.com/rekka/meval-rs)
 
 ## Shaypr visual direction and shape feedback
 

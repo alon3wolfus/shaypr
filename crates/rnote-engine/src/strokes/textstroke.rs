@@ -430,6 +430,12 @@ impl TextStyle {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+struct FoldedBody {
+    text: String,
+    attributes: Vec<RangedTextAttribute>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename = "textstroke")]
 pub struct TextStroke {
     #[serde(rename = "text")]
@@ -441,6 +447,8 @@ pub struct TextStroke {
     pub transform: Transform,
     #[serde(rename = "text_style")]
     pub text_style: TextStyle,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    folded_body: Option<FoldedBody>,
 }
 
 impl Default for TextStroke {
@@ -449,6 +457,7 @@ impl Default for TextStroke {
             text: String::default(),
             transform: Transform::default(),
             text_style: TextStyle::default(),
+            folded_body: None,
         }
     }
 }
@@ -545,7 +554,49 @@ impl TextStroke {
             text,
             transform: Transform::new_w_isometry(na::Isometry2::new(upper_left_pos, 0.0)),
             text_style,
+            folded_body: None,
         }
+    }
+
+    pub(crate) fn full_text(&self) -> std::borrow::Cow<'_, str> {
+        match &self.folded_body {
+            Some(body) => format!("{}{}", self.text, body.text).into(),
+            None => self.text.as_str().into(),
+        }
+    }
+
+    pub(crate) fn toggle_fold(&mut self) -> bool {
+        if let Some(mut body) = self.folded_body.take() {
+            let position = self.text.len();
+            self.text.push_str(&body.text);
+            for attr in &mut body.attributes {
+                attr.range.start += position;
+                attr.range.end += position;
+            }
+            self.text_style.ranged_text_attributes.extend(body.attributes);
+            return true;
+        }
+
+        let Some(position) = self.text.find('\n').filter(|position| *position > 0) else {
+            return false;
+        };
+        if self.text[position + 1..].trim().is_empty() {
+            return false;
+        }
+
+        let mut folded = FoldedBody { text: self.text.split_off(position), attributes: Vec::new() };
+        self.text_style.ranged_text_attributes.retain_mut(|attribute| {
+            if attribute.range.end > position {
+                folded.attributes.push(RangedTextAttribute {
+                    range: attribute.range.start.saturating_sub(position)..attribute.range.end - position,
+                    attribute: attribute.attribute.clone(),
+                });
+                attribute.range.end = position;
+            }
+            attribute.range.start < attribute.range.end
+        });
+        self.folded_body = Some(folded);
+        true
     }
 
     pub fn get_text_slice_for_range(&self, range: Range<usize>) -> &str {

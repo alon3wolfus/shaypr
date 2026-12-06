@@ -45,6 +45,12 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
         .placeholder_text(gettext("Filter by title or #tag"))
         .build();
     body.append(&search);
+    search.set_tooltip_text(Some(&gettext(
+        "Use #tag, after:YYYY-MM-DD, before:YYYY-MM-DD, has:photo, or has:vector",
+    )));
+    if let Some(settings) = window.app().app_settings() {
+        install_saved_searches(&body, &search, &settings);
+    }
     let folder_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let up = gtk4::Button::with_label(&gettext("Up One Folder"));
     folder_bar.append(&up);
@@ -87,6 +93,13 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
         stack.set_visible_child_name("library");
     }));
     window.add_action(&show_library);
+    if let Some(settings) = window.app().app_settings() {
+        let attachments = notebook_links_button(window, &stack, &settings, None);
+        attachments.set_label("");
+        attachments.set_icon_name("mail-attachment-symbolic");
+        attachments.set_tooltip_text(Some(&gettext("Links & Files")));
+        window.main_header().headerbar().pack_start(&attachments);
+    }
 
     let quick_note = gio::SimpleAction::new("quick-note", None);
     quick_note.connect_activate(clone!(#[weak] window, #[weak] stack, move |_, _| {
@@ -121,17 +134,8 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
         #[weak] search,
         #[upgrade_or] true,
         move |row| {
-            let needle = search.text().trim().to_lowercase();
-            row.child().is_some_and(|card| {
-                let key = card.widget_name().to_lowercase();
-                needle.split_whitespace().all(|word| {
-                    if word.starts_with('#') {
-                        key.split('\n').skip(1).any(|tag| tag == word)
-                    } else {
-                        key.lines().next().is_some_and(|title| title.contains(word))
-                    }
-                })
-            })
+            let query = search.text().to_lowercase();
+            row.child().is_some_and(|card| matches_search(&card.widget_name().to_lowercase(), &query))
         }
     ));
     search.connect_search_changed(clone!(#[weak] grid, move |_| grid.invalidate_filter()));
@@ -269,10 +273,24 @@ fn refresh_library(
         let mut previews = Vec::new();
         let saved_tags = settings.as_ref().map(notebook_tags).unwrap_or_default();
         for (path, kind) in entries {
+            let modified = async_fs::metadata(&path).await.ok()
+                .and_then(|info| info.modified().ok())
+                .and_then(|date| date.duration_since(std::time::UNIX_EPOCH).ok())
+                .and_then(|date| glib::DateTime::from_unix_local(date.as_secs() as i64).ok())
+                .and_then(|date| date.format("%F").ok());
+            if generation != revision.get() {
+                return;
+            }
             let Some(name) = path.file_stem() else { continue; };
             let display = name.to_string_lossy().into_owned();
             let tile = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
             tile.set_tooltip_text(path.to_str());
+            let mut key = display.replace('\n', " ");
+            if let Some(modified) = modified {
+                key.push_str("\ndate:");
+                key.push_str(modified.as_str());
+            }
+            tile.set_widget_name(&key);
             let card = gtk4::Button::new();
             card.add_css_class("shaypr-notebook-card");
             let cover = gtk4::Box::new(gtk4::Orientation::Vertical, 9);
@@ -314,12 +332,11 @@ fn refresh_library(
                 tags.update_property(&[gtk4::accessible::Property::Label(&gettext("Notebook tags"))]);
                 let current = saved_tags.get(&uri).cloned().unwrap_or_default();
                 tags.set_text(&current.join(", "));
-                set_tag_filter_key(&tile, &display, &current);
+                set_tag_filter_key(&tile, &current);
                 tags.connect_activate(clone!(
                     #[weak] tile,
                     #[weak] grid,
                     #[strong] settings,
-                    #[strong(rename_to = title)] display,
                     move |entry| {
                         let mut stored = notebook_tags(&settings);
                         let updated = parse_tags(entry.text().as_str());
@@ -333,14 +350,13 @@ fn refresh_library(
                             return;
                         }
                         entry.set_text(&updated.join(", "));
-                        set_tag_filter_key(&tile, &title, &updated);
+                        set_tag_filter_key(&tile, &updated);
                         grid.invalidate_filter();
                     }
                 ));
                 tags.set_tooltip_text(Some(&gettext("Press Enter to save tags")));
                 tile.append(&tags);
-            } else {
-                tile.set_widget_name(&display);
+                tile.append(&notebook_links_button(&window, &stack, settings, Some(file.clone())));
             }
             let preview = gtk4::Label::builder()
                 .xalign(0.0)
@@ -350,7 +366,7 @@ fn refresh_library(
                 .visible(false)
                 .build();
             cover.append(&preview);
-            previews.push((file.clone(), preview.downgrade(), thumbnail.downgrade(), glyph.downgrade()));
+            previews.push((file.clone(), preview.downgrade(), thumbnail.downgrade(), glyph.downgrade(), tile.downgrade()));
             card.connect_clicked(clone!(#[weak] window, #[weak] stack, move |_| {
                 let file = file.clone();
                 stack.set_visible_child_name("editor");
@@ -361,7 +377,7 @@ fn refresh_library(
             grid.append(&tile);
         }
         let stack = stack.downgrade();
-        for (file, preview, thumbnail, glyph) in previews {
+        for (file, preview, thumbnail, glyph, tile) in previews {
             if revision.get() != generation
                 || stack.upgrade().is_none_or(|stack| stack.visible_child_name().as_deref() != Some("library"))
             {
@@ -378,6 +394,23 @@ fn refresh_library(
                     preview.set_text(snippet.trim_end());
                     preview.set_visible(true);
                 }
+            }
+            if let Some(tile) = tile.upgrade()
+                && revision.get() == generation
+            {
+                use rnote_engine::strokes::Stroke;
+                let mut key = tile.widget_name().to_string();
+                for (name, present) in [
+                    ("has:photo", note.stroke_components.values().any(|stroke| matches!(stroke.as_ref(), Stroke::BitmapImage(_)))),
+                    ("has:vector", note.stroke_components.values().any(|stroke| matches!(stroke.as_ref(), Stroke::VectorImage(_)))),
+                ] {
+                    if present {
+                        key.push('\n');
+                        key.push_str(name);
+                    }
+                }
+                tile.set_widget_name(&key);
+                grid.invalidate_filter();
             }
             let render = {
                 let mut engine = rnote_engine::Engine::default();
@@ -397,6 +430,437 @@ fn refresh_library(
     });
 }
 
+const NOTEBOOK_LINKS_KEY: &str = "notebook-links";
+
+fn notebook_links_button(
+    window: &RnAppWindow,
+    stack: &gtk4::Stack,
+    settings: &gio::Settings,
+    source: Option<gio::File>,
+) -> gtk4::MenuButton {
+    let button = gtk4::MenuButton::builder().label(gettext("Links & Files")).build();
+    let in_editor = source.is_none();
+    let popover = gtk4::Popover::new();
+    let rows = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+    popover.set_child(Some(&rows));
+    button.set_popover(Some(&popover));
+    popover.connect_show(clone!(
+        #[weak] window, #[weak] stack, #[weak] rows,
+        #[strong] settings, #[strong] source,
+        move |popover| {
+            while let Some(child) = rows.first_child() {
+                rows.remove(&child);
+            }
+            let Some(source) = source.clone().or_else(|| {
+                window.active_tab_canvas().and_then(|canvas| canvas.output_file())
+            }) else {
+                let save = gtk4::Button::with_label(&gettext("Save the Notebook to Add Links"));
+                save.set_action_name(Some("win.save-doc"));
+                save.connect_clicked(clone!(#[weak] popover, move |_| popover.popdown()));
+                rows.append(&save);
+                return;
+            };
+            let uri = source.uri().to_string();
+            let all: HashMap<String, Vec<String>> = settings.value(NOTEBOOK_LINKS_KEY).get().unwrap_or_default();
+            for link in all.get(&uri).into_iter().flatten() {
+                let target = gio::File::for_uri(link);
+                let path = target.path();
+                let website = web_link_label(link);
+                let name = if let Some(path) = &path {
+                    let Some(name) = path.file_name() else { continue; };
+                    name.to_string_lossy().into_owned()
+                } else if let Some(website) = &website {
+                    website.clone()
+                } else {
+                    continue;
+                };
+                let extension = path.as_ref()
+                    .and_then(|path| path.extension())
+                    .and_then(|ext| ext.to_str())
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                let native_note = extension == "rnote";
+                let audio = matches!(extension.as_str(), "wav" | "ogg" | "opus" | "mp3" | "flac" | "m4a");
+                let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+                let is_image = matches!(extension.as_str(), "png" | "jpeg" | "jpg" | "gif" | "webp");
+                let icon = match extension.as_str() {
+                    "rnote" => "document-edit-symbolic",
+                    "pdf" => "application-pdf-symbolic",
+                    _ if audio => "audio-x-generic-symbolic",
+                    _ if is_image => "image-x-generic-symbolic",
+                    _ if website.is_some() => "web-browser-symbolic",
+                    _ => "text-x-generic-symbolic",
+                };
+                let preview = gtk4::Image::from_icon_name(icon);
+                if is_image {
+                    let target = target.clone();
+                    let preview = preview.downgrade();
+                    glib::spawn_future_local(async move {
+                        if let Ok(stream) = target.read_future(glib::Priority::DEFAULT).await
+                            && let Ok(image) = gtk4::gdk_pixbuf::Pixbuf::from_stream_at_scale_future(&stream, 48, 48, true).await
+                            && let Some(preview) = preview.upgrade()
+                        {
+                            preview.set_paintable(Some(&gtk4::gdk::Texture::for_pixbuf(&image)));
+                        }
+                    });
+                }
+                if extension == "pdf" {
+                    let target = target.clone();
+                    let preview = preview.downgrade();
+                    glib::spawn_future_local(async move {
+                        if let Some(bytes) = read_pdf_thumbnail(&target, 56.0).await
+                            && let Some(preview) = preview.upgrade()
+                            && let Ok(texture) = gtk4::gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes))
+                        {
+                            preview.set_paintable(Some(&texture));
+                        }
+                    });
+                }
+                row.append(&preview);
+                let open = gtk4::Button::new();
+                open.set_child(Some(&gtk4::Label::builder()
+                    .label(&name)
+                    .max_width_chars(36)
+                    .ellipsize(gtk4::pango::EllipsizeMode::End)
+                    .build()));
+                open.set_hexpand(true);
+                open.set_tooltip_text(Some(link));
+                open.connect_clicked(clone!(
+                    #[weak] window, #[weak] stack, #[weak] popover, #[strong] name,
+                    move |_| {
+                        let target = target.clone();
+                        popover.popdown();
+                        if native_note {
+                            stack.set_visible_child_name("editor");
+                            glib::spawn_future_local(async move {
+                                window.open_file_w_dialogs(target, None, true).await;
+                            });
+                        } else if audio {
+                            play_recording(&window, &target, &name);
+                        } else if website.is_some() {
+                            glib::spawn_future_local(async move {
+                                if let Err(error) = gtk4::UriLauncher::new(&target.uri()).launch_future(Some(&window)).await {
+                                    tracing::warn!("Could not open notebook web link: {error}");
+                                    window.overlays().dispatch_toast_error(&gettext("Could not open web link."));
+                                }
+                            });
+                        } else {
+                            glib::spawn_future_local(async move {
+                                if let Err(error) = gtk4::FileLauncher::new(Some(&target)).launch_future(Some(&window)).await {
+                                    tracing::warn!("Could not open linked file: {error}");
+                                    window.overlays().dispatch_toast_error(&gettext("Could not open linked file."));
+                                }
+                            });
+                        }
+                    }
+                ));
+                row.append(&open);
+                if in_editor && let Some(canvas) = window.active_tab_canvas() {
+                    let insert = gtk4::Button::from_icon_name("list-add-symbolic");
+                    insert.set_tooltip_text(Some(&gettext("Insert preview onto page")));
+                    let target = gio::File::for_uri(link);
+                    let is_pdf = extension == "pdf";
+                    insert.connect_clicked(clone!(
+                        #[weak] canvas, #[weak] popover, #[weak] window,
+                        #[strong] target, #[strong] name,
+                        move |_| {
+                            popover.popdown();
+                            let target = target.clone();
+                            let name = name.clone();
+                            glib::spawn_future_local(async move {
+                                if is_image || is_pdf {
+                                    let bytes = if is_pdf {
+                                        read_pdf_thumbnail(&target, 720.0).await
+                                    } else {
+                                        read_image_preview(&target).await
+                                    };
+                                    if let Some(bytes) = bytes
+                                        && canvas.load_in_bitmapimage_bytes(bytes, None, true).await.is_ok()
+                                    {
+                                        return;
+                                    }
+                                    window.overlays().dispatch_toast_error(&gettext("Could not insert the attachment preview."));
+                                } else {
+                                    let origin = canvas.engine_ref().camera.viewport().mins.coords
+                                        + na::vector![36.0, 36.0];
+                                    let mut style = rnote_engine::strokes::textstroke::TextStyle::default();
+                                    style.font_size = 18.0;
+                                    style.set_max_width(Some(320.0));
+                                    let label = format!("{}  {}", gettext("Attachment"), name);
+                                    let preview = rnote_engine::strokes::textstroke::TextStroke::new(label, origin, style);
+                                    let flags = canvas.engine_mut().import_generated_content(
+                                        vec![(rnote_engine::strokes::Stroke::TextStroke(preview), None)], false,
+                                    );
+                                    canvas.emit_handle_widget_flags(flags);
+                                }
+                            });
+                        }
+                    ));
+                    row.append(&insert);
+                }
+                let remove = gtk4::Button::from_icon_name("list-remove-symbolic");
+                remove.set_tooltip_text(Some(&gettext("Remove link")));
+                remove.connect_clicked(clone!(
+                    #[weak] popover, #[strong] settings, #[strong] uri, #[strong] link,
+                    move |_| {
+                        let mut all: HashMap<String, Vec<String>> = settings.value(NOTEBOOK_LINKS_KEY).get().unwrap_or_default();
+                        if let Some(links) = all.get_mut(&uri) {
+                            links.retain(|item| item != &link);
+                            if links.is_empty() {
+                                all.remove(&uri);
+                            }
+                        }
+                        if let Err(error) = settings.set_value(NOTEBOOK_LINKS_KEY, &all.to_variant()) {
+                            tracing::warn!("Could not remove notebook link: {error}");
+                        }
+                        popover.popdown();
+                    }
+                ));
+                row.append(&remove);
+                rows.append(&row);
+            }
+            let add = gtk4::Button::with_label(&gettext("Link a Local File…"));
+            add.connect_clicked(clone!(
+                #[weak] window, #[weak] popover, #[strong] source, #[strong] settings, #[strong] uri,
+                move |_| {
+                    popover.popdown();
+                    let source = source.clone();
+                    let settings = settings.clone();
+                    let uri = uri.clone();
+                    glib::spawn_future_local(async move {
+                        let picker = gtk4::FileDialog::builder()
+                            .title(gettext("Link a Local File"))
+                            .modal(true)
+                            .build();
+                        picker.set_initial_folder(source.parent().as_ref());
+                        let Ok(target) = picker.open_future(Some(&window)).await else { return; };
+                        if target.equal(&source) || target.path().is_none() {
+                            return;
+                        }
+                        let mut all: HashMap<String, Vec<String>> = settings.value(NOTEBOOK_LINKS_KEY).get().unwrap_or_default();
+                        let links = all.entry(uri).or_default();
+                        let target = target.uri().to_string();
+                        if !links.contains(&target) {
+                            links.push(target);
+                            if let Err(error) = settings.set_value(NOTEBOOK_LINKS_KEY, &all.to_variant()) {
+                                tracing::warn!("Could not save notebook link: {error}");
+                            }
+                        }
+                    });
+                }
+            ));
+            rows.append(&add);
+            let record = gtk4::Button::with_label(&gettext("Record Audio…"));
+            record.set_sensitive(glib::find_program_in_path("ffmpeg").is_some());
+            record.set_tooltip_text(Some(&gettext("Save a recording from the default microphone")));
+            record.connect_clicked(clone!(
+                #[weak] window, #[weak] popover, #[strong] settings, #[strong] source,
+                move |_| {
+                    popover.popdown();
+                    glib::spawn_future_local(record_audio(window, settings.clone(), source.clone()));
+                }
+            ));
+            rows.append(&record);
+            let web = gtk4::Entry::builder()
+                .placeholder_text(gettext("Paste a web link and press Enter"))
+                .build();
+            web.connect_activate(clone!(#[weak] popover, #[strong] settings, #[strong] uri, move |entry| {
+                let input = entry.text();
+                let link = input.trim();
+                if web_link_label(link).is_none() {
+                    entry.add_css_class("error");
+                    return;
+                }
+                let mut all: HashMap<String, Vec<String>> = settings.value(NOTEBOOK_LINKS_KEY).get().unwrap_or_default();
+                let links = all.entry(uri.clone()).or_default();
+                if !links.iter().any(|item| item == link) {
+                    links.push(link.to_owned());
+                    if let Err(error) = settings.set_value(NOTEBOOK_LINKS_KEY, &all.to_variant()) {
+                        tracing::warn!("Could not save notebook web link: {error}");
+                        return;
+                    }
+                }
+                popover.popdown();
+            }));
+            rows.append(&web);
+        }
+    ));
+    button
+}
+
+async fn record_audio(window: RnAppWindow, settings: gio::Settings, source: gio::File) {
+    let Some(ffmpeg) = glib::find_program_in_path("ffmpeg") else { return; };
+    let picker = gtk4::FileDialog::builder()
+        .title(gettext("Save Audio Recording"))
+        .initial_name("Recording.wav")
+        .modal(true)
+        .build();
+    picker.set_initial_folder(source.parent().as_ref());
+    let Ok(file) = picker.save_future(Some(&window)).await else { return; };
+    let Some(path) = file.path() else { return; };
+    if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("wav")) {
+        window.overlays().dispatch_toast_error(&gettext("Choose a local filename ending in .wav."));
+        return;
+    }
+
+    use std::ffi::OsStr;
+    let args = [
+        ffmpeg.as_os_str(),
+        OsStr::new("-hide_banner"),
+        OsStr::new("-loglevel"),
+        OsStr::new("error"),
+        OsStr::new("-n"),
+        OsStr::new("-f"),
+        OsStr::new("pulse"),
+        OsStr::new("-i"),
+        OsStr::new("default"),
+        OsStr::new("-f"),
+        OsStr::new("wav"),
+        path.as_os_str(),
+    ];
+    let process = match gio::Subprocess::newv(
+        &args,
+        gio::SubprocessFlags::STDIN_PIPE | gio::SubprocessFlags::STDOUT_SILENCE,
+    ) {
+        Ok(process) => process,
+        Err(error) => {
+            tracing::warn!("Could not start audio recording: {error}");
+            window.overlays().dispatch_toast_error(&gettext("Could not start audio recording."));
+            return;
+        }
+    };
+
+    let stop = gtk4::Button::with_label(&gettext("Stop and Save"));
+    stop.add_css_class("suggested-action");
+    let controls = gtk4::Box::new(gtk4::Orientation::Vertical, 16);
+    controls.set_margin_top(24);
+    controls.set_margin_bottom(24);
+    controls.set_margin_start(24);
+    controls.set_margin_end(24);
+    controls.append(&gtk4::Label::new(Some(&gettext("Recording from the default microphone"))));
+    controls.append(&stop);
+    let dialog = gtk4::Window::builder()
+        .title(gettext("Audio Recording"))
+        .transient_for(&window)
+        .modal(true)
+        .child(&controls)
+        .build();
+    dialog.connect_close_request(clone!(#[weak] stop, #[upgrade_or] glib::Propagation::Stop,
+        move |_| {
+            if stop.is_sensitive() {
+                stop.emit_clicked();
+            }
+            glib::Propagation::Stop
+        }
+    ));
+    stop.connect_clicked(clone!(#[strong] process, move |stop| {
+        stop.set_sensitive(false);
+        if let Some(input) = process.stdin_pipe() {
+            glib::spawn_future_local(async move {
+                if let Err((_, error)) = input.write_all_future(b"q\n", glib::Priority::DEFAULT).await {
+                    tracing::warn!("Could not signal the audio recorder: {error}");
+                }
+            });
+        }
+    }));
+    dialog.present();
+    let result = process.wait_check_future().await;
+    dialog.destroy();
+    if let Err(error) = result {
+        tracing::warn!("Audio recording failed: {error}");
+        window.overlays().dispatch_toast_error(&gettext("Could not save the recording. Check the microphone and choose a new filename."));
+        return;
+    }
+
+    let mut links: HashMap<String, Vec<String>> =
+        settings.value(NOTEBOOK_LINKS_KEY).get().unwrap_or_default();
+    let files = links.entry(source.uri().to_string()).or_default();
+    let uri = file.uri().to_string();
+    if !files.contains(&uri) {
+        files.push(uri);
+        if let Err(error) = settings.set_value(NOTEBOOK_LINKS_KEY, &links.to_variant()) {
+            tracing::warn!("Could not link audio recording: {error}");
+            window.overlays().dispatch_toast_error(&gettext("The recording was saved but could not be linked."));
+        }
+    }
+}
+
+fn play_recording(window: &RnAppWindow, file: &gio::File, name: &str) {
+    let media = gtk4::MediaFile::for_file(file);
+    let controls = gtk4::MediaControls::new(Some(&media));
+    let playback = gtk4::Window::builder()
+        .title(name)
+        .transient_for(window)
+        .default_width(340)
+        .child(&controls)
+        .build();
+    media.connect_error_notify(clone!(#[weak] playback, #[weak] window, move |media| {
+        if let Some(error) = media.error() {
+            tracing::warn!("Could not play recording: {error}");
+            window.overlays().dispatch_toast_error(&gettext("Could not play the audio file."));
+            playback.close();
+        }
+    }));
+    playback.connect_close_request(move |_| {
+        media.pause();
+        glib::Propagation::Proceed
+    });
+    playback.present();
+}
+
+fn web_link_label(input: &str) -> Option<String> {
+    let url = glib::Uri::parse(input, glib::UriFlags::NONE).ok()?;
+    let host = url.host().filter(|host| !host.is_empty())?;
+    if !matches!(url.scheme().as_str(), "https" | "http") || url.userinfo().is_some() {
+        return None;
+    }
+    let path = url.path();
+    Some(format!("{host}{}", path.trim_end_matches('/')))
+}
+
+async fn read_image_preview(file: &gio::File) -> Option<Vec<u8>> {
+    let stream = file.read_future(glib::Priority::DEFAULT).await.ok()?;
+    let photo = gtk4::gdk_pixbuf::Pixbuf::from_stream_at_scale_future(&stream, 960, 960, true).await.ok()?;
+    photo.apply_embedded_orientation().unwrap_or(photo).save_to_bufferv("png", &[]).ok()
+}
+
+async fn read_pdf_thumbnail(file: &gio::File, size: f32) -> Option<Vec<u8>> {
+    use futures::AsyncReadExt;
+    const MAX_PREVIEW_BYTES: u64 = 32 * 1024 * 1024;
+    let mut bytes = Vec::new();
+    async_fs::File::open(file.path()?).await.ok()?
+        .take(MAX_PREVIEW_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .await.ok()?;
+    if bytes.len() as u64 > MAX_PREVIEW_BYTES {
+        return None;
+    }
+    let (send, receive) = futures::channel::oneshot::channel();
+    rayon::spawn(move || {
+        let _ = send.send(render_pdf_thumbnail(bytes, size));
+    });
+    receive.await.ok().flatten()
+}
+
+fn render_pdf_thumbnail(bytes: Vec<u8>, size: f32) -> Option<Vec<u8>> {
+    let pdf = hayro::hayro_syntax::Pdf::new(std::sync::Arc::new(bytes)).ok()?;
+    let page = pdf.pages().first()?;
+    let (width, height) = page.render_dimensions();
+    let longest = width.max(height);
+    if !longest.is_finite() || longest <= 0.0 {
+        return None;
+    }
+    let scale = size / longest;
+    let settings = hayro::RenderSettings {
+        x_scale: scale,
+        y_scale: scale,
+        width: Some((width * scale).ceil().max(1.0) as u16),
+        height: Some((height * scale).ceil().max(1.0) as u16),
+        ..Default::default()
+    };
+    hayro::render(page, &Default::default(), &settings).into_png().ok()
+}
+
 fn notebook_tags(settings: &gio::Settings) -> HashMap<String, Vec<String>> {
     settings.value("notebook-tags").get().unwrap_or_default()
 }
@@ -412,17 +876,140 @@ fn parse_tags(input: &str) -> Vec<String> {
     tags
 }
 
-fn set_tag_filter_key(card: &gtk4::Box, title: &str, tags: &[String]) {
-    let key = tags.iter().fold(title.to_owned(), |mut key, tag| {
+fn set_tag_filter_key(card: &gtk4::Box, tags: &[String]) {
+    let previous = card.widget_name();
+    let mut key = previous.lines()
+        .enumerate()
+        .filter(|(index, line)| *index == 0 || !line.starts_with('#'))
+        .map(|(_, line)| line)
+        .collect::<Vec<_>>()
+        .join("\n");
+    for tag in tags {
         key.push_str("\n#");
         key.push_str(tag);
-        key
-    });
+    }
     card.set_widget_name(&key);
+}
+
+fn matches_search(key: &str, query: &str) -> bool {
+    let mut lines = key.lines();
+    let title = lines.next().unwrap_or_default();
+    let date = lines.clone().find_map(|line| line.strip_prefix("date:"));
+    query.split_whitespace().all(|term| {
+        if let Some(bound) = term.strip_prefix("after:") {
+            date.is_some_and(|date| date >= bound)
+        } else if let Some(bound) = term.strip_prefix("before:") {
+            date.is_some_and(|date| date <= bound)
+        } else if term.starts_with('#') || term.starts_with("has:") {
+            lines.clone().any(|value| value == term)
+        } else {
+            title.contains(term)
+        }
+    })
+}
+
+fn install_saved_searches(body: &gtk4::Box, search: &gtk4::SearchEntry, settings: &gio::Settings) {
+    const KEY: &str = "saved-library-searches";
+    let bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let queries = gtk4::StringList::new(&[]);
+    let saved = gtk4::DropDown::builder()
+        .model(&queries)
+        .hexpand(true)
+        .build();
+    saved.update_property(&[gtk4::accessible::Property::Label(&gettext("Saved Searches"))]);
+    let add = gtk4::Button::with_label(&gettext("Save Search"));
+    let remove = gtk4::Button::with_label(&gettext("Remove Saved Search"));
+    bar.append(&saved);
+    bar.append(&add);
+    bar.append(&remove);
+    body.append(&bar);
+    let refreshing = Rc::new(Cell::new(false));
+    let update = clone!(
+        #[weak] saved, #[weak] queries, #[weak] remove, #[strong] refreshing,
+        move |settings: &gio::Settings| {
+            refreshing.set(true);
+            let items = settings.strv(KEY);
+            let labels = std::iter::once(gettext("Saved Searches"))
+                .chain(items.iter().map(|item| item.to_string()))
+                .collect::<Vec<_>>();
+            let labels = labels.iter().map(String::as_str).collect::<Vec<_>>();
+            queries.splice(0, queries.n_items(), &labels);
+            saved.set_selected(0);
+            remove.set_sensitive(false);
+            refreshing.set(false);
+        }
+    );
+    update(settings);
+    settings.connect_changed(Some(KEY), move |settings, _| update(settings));
+    saved.connect_selected_notify(clone!(
+        #[weak] search, #[weak] remove, #[strong] refreshing,
+        move |saved| {
+            if refreshing.get() {
+                return;
+            }
+            remove.set_sensitive(saved.selected() > 0 && saved.selected() != gtk4::INVALID_LIST_POSITION);
+            if remove.is_sensitive()
+                && let Some(item) = saved.selected_item().and_downcast::<gtk4::StringObject>()
+            {
+                search.set_text(item.string().as_str());
+            }
+        }
+    ));
+    add.connect_clicked(clone!(#[weak] search, #[strong] settings, move |_| {
+        let query = search.text().trim().to_owned();
+        let mut saved = settings.strv(KEY).iter().map(ToString::to_string).collect::<Vec<_>>();
+        if !query.is_empty() && !saved.contains(&query) {
+            saved.push(query);
+            saved.sort();
+            if let Err(error) = settings.set_strv(KEY, saved) {
+                tracing::warn!("Could not save library search: {error}");
+            }
+        }
+    }));
+    remove.connect_clicked(clone!(#[weak] saved, #[strong] settings, move |_| {
+        if let Some(item) = saved.selected_item().and_downcast::<gtk4::StringObject>() {
+            let remaining = settings.strv(KEY).iter()
+                .filter(|query| query.as_str() != item.string().as_str())
+                .map(ToString::to_string)
+                .collect::<Vec<_>>();
+            if let Err(error) = settings.set_strv(KEY, remaining) {
+                tracing::warn!("Could not remove library search: {error}");
+            }
+        }
+    }));
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_accepts_public_web_link_schemes_without_credentials() {
+        assert_eq!(super::web_link_label("https://example.com/notes?q=text").as_deref(), Some("example.com/notes"));
+        assert!(super::web_link_label("https://user@example.com/notes").is_none());
+        assert!(super::web_link_label("file:///tmp/example.rnote").is_none());
+        assert!(super::web_link_label("javascript:alert(1)").is_none());
+    }
+
+    #[test]
+    fn renders_a_bundled_pdf_to_a_bounded_thumbnail() {
+        let pdf = include_bytes!("../../../../misc/screenshots-pages/example-lorem-ispum.pdf");
+        let png = super::render_pdf_thumbnail(pdf.to_vec(), 56.0).expect("fixture has a first page");
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+        let width = u32::from_be_bytes(png[16..20].try_into().unwrap());
+        let height = u32::from_be_bytes(png[20..24].try_into().unwrap());
+        assert!((1..=57).contains(&width));
+        assert!((1..=57).contains(&height));
+        assert!(super::render_pdf_thumbnail(Vec::new(), 56.0).is_none());
+    }
+
+    #[test]
+    fn combines_saved_search_terms() {
+        let note = "biology study\ndate:2026-12-06\n#school\nhas:photo";
+        assert!(super::matches_search(note, "biology #school has:photo after:2026-12-01 before:2026-12-06"));
+        assert!(!super::matches_search(note, "has:vector"));
+        assert!(!super::matches_search(note, "after:2026-12-07"));
+        assert!(!super::matches_search(note, "#sch"));
+    }
+
     #[test]
     fn normalizes_local_tags() {
         assert_eq!(super::parse_tags(" #School, work, SCHOOL, , two words "), ["school", "work"]);

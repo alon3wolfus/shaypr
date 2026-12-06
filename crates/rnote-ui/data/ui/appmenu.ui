@@ -77,6 +77,10 @@
             <attribute name="action">win.quick-note</attribute>
           </item>
           <item>
+            <attribute name="label" translatable="yes">Scan Document Photo…</attribute>
+            <attribute name="action">win.scan-document-photo</attribute>
+          </item>
+          <item>
             <attribute name="label" translatable="yes">_Open</attribute>
             <attribute name="action">win.open-doc</attribute>
           </item>

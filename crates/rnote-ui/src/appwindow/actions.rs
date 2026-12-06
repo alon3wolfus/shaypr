@@ -34,6 +34,16 @@ impl RnAppWindow {
     /// We can then either toggle the state through activating the action, or set the state explicitly through
     /// `action.change_state(<request>)`
     pub(crate) fn setup_actions(&self) {
+        let scan = gio::SimpleAction::new("scan-document-photo", None);
+        scan.connect_activate(clone!(#[weak(rename_to = appwindow)] self, move |_, _| {
+            glib::spawn_future_local(super::docscan::open(appwindow));
+        }));
+        self.add_action(&scan);
+        let insert_table = gio::SimpleAction::new("insert-table", None);
+        insert_table.connect_activate(clone!(#[weak(rename_to = appwindow)] self, move |_, _| {
+            super::table::show(&appwindow);
+        }));
+        self.add_action(&insert_table);
         let action_fullscreen = gio::PropertyAction::new("fullscreen", self, "fullscreened");
         self.add_action(&action_fullscreen);
         let action_open_settings = gio::SimpleAction::new("open-settings", None);
@@ -519,6 +529,40 @@ impl RnAppWindow {
                 appwindow.handle_widget_flags(widget_flags, &canvas);
             }
         ));
+        for (name, size) in [("text-title", 36.0), ("text-heading", 25.0), ("text-body", 16.0)] {
+            let action = gio::SimpleAction::new(name, None);
+            action.connect_activate(clone!(#[weak(rename_to = appwindow)] self, move |_, _| {
+                let Some(canvas) = appwindow.active_tab_canvas() else { return; };
+                appwindow.engine_config().write().pens_config.typewriter_config.text_style.font_size = size;
+                let flags = canvas.engine_mut().text_change_size(size);
+                appwindow.handle_widget_flags(flags, &canvas);
+                appwindow.refresh_ui();
+            }));
+            self.add_action(&action);
+        }
+        let fold = gio::SimpleAction::new("toggle-heading-fold", None);
+        fold.connect_activate(clone!(#[weak(rename_to = appwindow)] self, move |_, _| {
+            let Some(canvas) = appwindow.active_tab_canvas() else { return; };
+            let flags = canvas.engine_mut().text_toggle_heading_fold();
+            appwindow.handle_widget_flags(flags, &canvas);
+        }));
+        self.add_action(&fold);
+        let checklist = gio::SimpleAction::new("insert-checklist-item", None);
+        checklist.connect_activate(clone!(#[weak(rename_to = appwindow)] self, move |_, _| {
+            let Some(canvas) = appwindow.active_tab_canvas() else { return; };
+            let flags = canvas.engine_mut().insert_text("☐ ".to_owned(), None);
+            appwindow.handle_widget_flags(flags, &canvas);
+        }));
+        self.add_action(&checklist);
+
+        let toggle = gio::SimpleAction::new("toggle-checklist-item", None);
+        toggle.connect_activate(clone!(#[weak(rename_to = appwindow)] self, move |_, _| {
+            let Some(canvas) = appwindow.active_tab_canvas() else { return; };
+            let flags = canvas.engine_mut().text_toggle_checklist_item();
+            appwindow.handle_widget_flags(flags, &canvas);
+        }));
+        self.add_action(&toggle);
+
         // Text Bold
         action_text_bold.connect_activate(clone!(
             #[weak(rename_to=appwindow)]

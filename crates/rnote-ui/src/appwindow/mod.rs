@@ -1,7 +1,9 @@
 // Modules
 mod actions;
 mod appsettings;
+mod docscan;
 mod imp;
+mod table;
 
 // Imports
 use crate::{
@@ -1037,6 +1039,14 @@ impl RnAppWindow {
 
         self.main_header().set_advanced_toolbar_label(advanced);
         picker.set_advanced_tools_visible(advanced);
+        let size_rail = overlays.sidebar_scroller();
+        size_rail.set_min_content_height(if advanced { 240 } else { -1 });
+        size_rail.set_vexpand(advanced);
+        if advanced {
+            self.remove_css_class("compact-writing-tools");
+        } else {
+            self.add_css_class("compact-writing-tools");
+        }
         picker.set_visible(!focus_mode);
         overlays.colorpicker().set_visible(advanced && !focus_mode);
         overlays.sidebar_box().set_visible(

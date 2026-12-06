@@ -892,6 +892,41 @@ impl Engine {
         widget_flags
     }
 
+    pub fn text_toggle_heading_fold(&mut self) -> WidgetFlags {
+        if let Pen::Typewriter(typewriter) = self.penholder.current_pen_mut() {
+            typewriter.toggle_heading_fold(&mut engine_view_mut!(self))
+        } else {
+            WidgetFlags::default()
+        }
+    }
+
+    pub fn text_toggle_checklist_item(&mut self) -> WidgetFlags {
+        if let Pen::Typewriter(typewriter) = self.penholder.current_pen_mut() {
+            typewriter.toggle_checklist_item(&mut engine_view_mut!(self))
+        } else {
+            WidgetFlags::default()
+        }
+    }
+
+    /// Apply a font size to the text selection or the current text block.
+    pub fn text_change_size(&mut self, size: f64) -> WidgetFlags {
+        let mut flags = WidgetFlags::default();
+        if let Pen::Typewriter(typewriter) = self.penholder.current_pen_mut() {
+            if typewriter.selection_range().is_some() {
+                flags |= typewriter.replace_text_attribute_current_selection(
+                    TextAttribute::FontSize(size),
+                    &mut engine_view_mut!(self),
+                );
+            } else {
+                flags |= typewriter.change_text_style_in_modifying_stroke(
+                    |style| style.font_size = size,
+                    &mut engine_view_mut!(self),
+                );
+            }
+        }
+        flags
+    }
+
     pub fn text_change_color(&mut self, color: Color) -> WidgetFlags {
         let mut widget_flags = WidgetFlags::default();
         if let Pen::Typewriter(typewriter) = self.penholder.current_pen_mut() {
