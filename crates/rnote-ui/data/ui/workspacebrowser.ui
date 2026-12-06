@@ -123,7 +123,7 @@
             </child>
             <child>
               <object class="GtkSearchEntry" id="files_search">
-                <property name="placeholder-text" translatable="yes">Search names and typed notes</property>
+                <property name="placeholder-text" translatable="yes">Search notes and PDFs</property>
                 <property name="margin-start">10</property>
                 <property name="margin-end">10</property>
                 <property name="margin-bottom">8</property>

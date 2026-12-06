@@ -660,6 +660,25 @@ impl RnAppWindow {
         }
     }
 
+    pub(crate) async fn open_matching_pdf_page(&self, file: &gio::File, page: usize) {
+        self.overlays().progressbar_start_pulsing();
+        let result = async {
+            let (bytes, _) = file.load_bytes_future().await?;
+            let wrapper = self.new_canvas_wrapper();
+            let canvas = wrapper.canvas();
+            canvas.load_in_pdf_bytes(self, bytes.to_vec(), Some(na::vector![0.0, 0.0]), Some(page..page + 1), None).await?;
+            self.append_wrapper_new_tab(&wrapper);
+            Ok::<_, anyhow::Error>(())
+        }.await;
+        if let Err(error) = result {
+            self.overlays().progressbar_abort();
+            self.overlays().dispatch_toast_error(&gettext("Could not open the matching PDF page."));
+            tracing::warn!(?error, "Could not open PDF search result");
+        } else {
+            self.overlays().progressbar_finish();
+        }
+    }
+
     /// Internal method for opening/importing content from a file with a supported content type.
     ///
     /// Returns Ok(true) if file was imported, Ok(false) if not, Err(_) if the import failed.

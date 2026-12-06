@@ -277,7 +277,7 @@ impl RnWorkspaceBrowser {
         settings.connect_changed(Some("recent-notes"), move |settings, _| refresh(settings));
     }
 
-    fn setup_notebook_search(&self) -> FilterListModel {
+    fn setup_notebook_search(&self) -> (FilterListModel, std::rc::Rc<std::cell::RefCell<NotebookSearch>>) {
         use std::{cell::RefCell, rc::Rc};
 
         let state = Rc::new(RefCell::new(NotebookSearch::default()));
@@ -286,7 +286,7 @@ impl RnWorkspaceBrowser {
             move |item| {
                 let Some(info) = item.downcast_ref::<gio::FileInfo>() else { return false; };
                 let state = state.borrow();
-                state.matches(&info.display_name(), note_uri(item).as_deref())
+                state.matches(&info.display_name(), searchable_file(item).map(|(uri, _)| uri).as_deref())
             }
         });
         let dir = self.imp().dir_list.clone();
@@ -305,19 +305,21 @@ impl RnWorkspaceBrowser {
                     search.generation
                 };
                 let files: Vec<_> = (0..dir.n_items()).filter_map(|index| dir.item(index))
-                    .filter_map(|item| note_uri(&item)).collect();
+                    .filter_map(|item| searchable_file(&item)).collect();
                 let filter = filter.downgrade();
                 let state = Rc::downgrade(&state);
                 glib::spawn_future_local(async move {
-                    for uri in files {
+                    for (uri, pdf) in files {
                         let Some(state) = state.upgrade() else { return; };
                         if state.borrow().generation != generation {
                             return;
                         }
                         let file = gio::File::for_uri(uri.as_str());
-                        let text = if let Ok((bytes, _)) = file.load_bytes_future().await {
+                        let text = if pdf {
+                            read_pdf_search_text(&file).await.map(SearchText::Pdf)
+                        } else if let Ok((bytes, _)) = file.load_bytes_future().await {
                             rnote_engine::engine::EngineSnapshot::load_from_rnote_bytes(bytes.to_vec()).await
-                                .ok().map(|note| note.searchable_typed_text())
+                                .ok().map(|note| SearchText::Note(note.searchable_typed_text()))
                         } else {
                             None
                         };
@@ -358,13 +360,15 @@ impl RnWorkspaceBrowser {
         dir.connect_items_changed(clone!(
             #[weak]
             filter,
+            #[strong]
+            state,
             move |_, _, _, _| {
                 state.borrow_mut().invalidate();
                 filter.changed(FilterChange::Different);
                 rebuild();
             }
         ));
-        FilterListModel::new(Some(dir), Some(filter))
+        (FilterListModel::new(Some(dir), Some(filter)), state)
     }
 
     fn setup_files_list(&self, appwindow: &RnAppWindow) {
@@ -415,7 +419,7 @@ impl RnWorkspaceBrowser {
         notes_sorter.append(create_human_numeric_sorter());
         let files_sorter = create_files_sorter();
 
-        let searched_files = self.setup_notebook_search();
+        let (searched_files, search) = self.setup_notebook_search();
 
         let folders_list_model = SortListModel::new(
             Some(FilterListModel::new(
@@ -541,21 +545,22 @@ impl RnWorkspaceBrowser {
                     .unwrap()
                     .downcast::<gio::FileInfo>()
                     .unwrap();
-                if let Some(input_file) = file_info.attribute_object("standard::file") {
+                if let Some(input_file) = file_info.attribute_object("standard::file")
+                    .and_then(|object| object.downcast::<gio::File>().ok())
+                {
+                    let page = search.borrow().first_pdf_match(&input_file.uri());
                     glib::spawn_future_local(clone!(
                         #[weak]
                         appwindow,
                         async move {
-                            appwindow
-                                .open_file_w_dialogs(
-                                    input_file.downcast::<gio::File>().unwrap(),
-                                    None,
-                                    true,
-                                )
-                                .await;
+                            if let Some(page) = page {
+                                appwindow.open_matching_pdf_page(&input_file, page).await;
+                            } else {
+                                appwindow.open_file_w_dialogs(input_file, None, true).await;
+                            }
                         }
                     ));
-                };
+                }
                 folders_filter.changed(FilterChange::Different);
                 folders_sorter.changed(SorterChange::Different);
                 notes_filter.changed(FilterChange::Different);
@@ -737,10 +742,46 @@ fn create_notes_filter() -> EveryFilter {
     every_filter
 }
 
+enum SearchText {
+    Note(String),
+    Pdf(Vec<String>),
+}
+
+fn searchable_file(item: &glib::Object) -> Option<(glib::GString, bool)> {
+    if let Some(uri) = note_uri(item) {
+        return Some((uri, false));
+    }
+    let info = item.downcast_ref::<gio::FileInfo>()?;
+    let file = info.attribute_object("standard::file")?.downcast::<gio::File>().ok()?;
+    let path = file.path()?;
+    (info.file_type() == gio::FileType::Regular
+        && path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("pdf")))
+        .then(|| (file.uri(), true))
+}
+
+async fn read_pdf_search_text(file: &gio::File) -> Option<Vec<String>> {
+    use std::ffi::OsStr;
+
+    let program = glib::find_program_in_path("pdftotext")?;
+    let path = file.path()?;
+    let process = gio::Subprocess::newv(
+        &[program.as_os_str(), OsStr::new("-q"), path.as_os_str(), OsStr::new("-")],
+        gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE,
+    ).ok()?;
+    let (out, _) = process.communicate_utf8_future(None).await.ok()?;
+    process.is_successful().then_some(())?;
+    let out = out?;
+    Some(split_pdf_text(&out))
+}
+
+fn split_pdf_text(text: &str) -> Vec<String> {
+    text.split_terminator('\u{000c}').map(str::to_lowercase).collect()
+}
+
 #[derive(Default)]
 struct NotebookSearch {
     query: String,
-    text: std::collections::HashMap<String, String>,
+    text: std::collections::HashMap<String, SearchText>,
     generation: u64,
     index_started: bool,
 }
@@ -748,7 +789,16 @@ struct NotebookSearch {
 impl NotebookSearch {
     fn matches(&self, title: &str, uri: Option<&str>) -> bool {
         self.query.is_empty() || title.to_lowercase().contains(&self.query)
-            || uri.and_then(|uri| self.text.get(uri)).is_some_and(|text| text.contains(&self.query))
+            || uri.and_then(|uri| self.text.get(uri)).is_some_and(|text| match text {
+                SearchText::Note(text) => text.contains(&self.query),
+                SearchText::Pdf(pages) => pages.iter().any(|page| page.contains(&self.query)),
+            })
+    }
+
+    fn first_pdf_match(&self, uri: &str) -> Option<usize> {
+        let SearchText::Pdf(pages) = self.text.get(uri)? else { return None; };
+        if self.query.is_empty() { return None; }
+        pages.iter().position(|page| page.contains(&self.query))
     }
 
     fn invalidate(&mut self) {
@@ -871,12 +921,22 @@ mod tests {
     #[test]
     fn note_search_matches_indexed_text_and_filename_and_clears_stale_results() {
         let mut search = NotebookSearch { query: "gravity".into(), ..Default::default() };
-        search.text.insert("file:///a".into(), "effects of gravity".into());
+        search.text.insert("file:///a".into(), SearchText::Note("effects of gravity".into()));
         assert!(search.matches("Physics", Some("file:///a")));
         assert!(search.matches("Gravity diagrams", None));
         assert!(!search.matches("Chemistry", Some("file:///b")));
         search.invalidate();
         assert!(!search.matches("Physics", Some("file:///a")));
+    }
+
+    #[test]
+    fn pdf_search_keeps_blank_pages_and_locates_the_first_match() {
+        let mut search = NotebookSearch { query: "gravity".into(), ..Default::default() };
+        let pages = split_pdf_text("Intro\u{000c}\u{000c}Gravity and motion\u{000c}Gravity notes\u{000c}");
+        assert_eq!(pages.len(), 4);
+        search.text.insert("file:///physics.pdf".into(), SearchText::Pdf(pages));
+        assert_eq!(search.first_pdf_match("file:///physics.pdf"), Some(2));
+        assert!(search.matches("Physics", Some("file:///physics.pdf")));
     }
 
     #[test]

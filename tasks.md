@@ -52,7 +52,7 @@
 - [x] ~~Offer persistent palette positions with an automatic position opposite the writing hand.~~
 - [ ] Verify palette reachability and clearance with both hands on the Latitude. [Rnote palette positioning report](https://github.com/flxzt/rnote/issues/1891)
 - [x] ~~Confirm workspace removal and make it clear whether the action removes a shortcut or files.~~ [Rnote confirmation request](https://github.com/flxzt/rnote/issues/1866)
-- [ ] Include local PDF text in search results and open matches at the matching page. [Joplin PDF search request](https://github.com/laurent22/joplin/issues/485)
+- [x] ~~Include local PDF text in search results and open matches at the matching page.~~ Uses optional pdftotext and opens the first matching page in a new annotation tab. [Joplin PDF search request](https://github.com/laurent22/joplin/issues/485)
 - [x] ~~Shortlist distinct themes from real note apps.~~
 - [ ] Choose a direction and redesign both the editor and first-run flow around it.
 - [ ] During testing, close the previous Shaypr window normally before opening a fresh one and respect any save prompt.
