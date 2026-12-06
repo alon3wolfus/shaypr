@@ -39,7 +39,7 @@ These ratings cover the notes you supplied in `tasks.md`. They are proposals awa
 
 - **F.** Keep native document compatibility first. Prototype an incremental local index against existing files before a storage rewrite. Use stable document IDs for links and attachment references. Evaluate structured text and secure locking separately. Sync and merge infrastructure is out of scope.
 - **G.** Verify the uncertain iPad-specific behaviors only where the result affects Shaypr. Test locally at narrow and wide window widths, with light and dark themes, keyboard-only navigation, and the Latitude touchscreen. Compare against screenshots for hierarchy and spacing, and inspect click targets and overflow.
-- **Shape snapping.** Current touch snapping fits straight lines and circles only. A line requires a sufficiently long, nearly straight path and a pause. Expand the next prototype to ellipses, rectangles/squares, triangles and arrows. Consider arcs, rounded rectangles and polygons later. Use geometric fitting, corner/closure checks, live preview and a conservative confidence threshold. Keep an adjustable handle before release and retain freehand ink if uncertain.
+- **Shape snapping.** Touch snapping fits straight lines, circles, ellipses, rectangles, triangles, and arrows. A line requires a sufficiently long, nearly straight path and a pause. An arrow uses a shaft and both arrowhead arms in one stroke. Consider arcs, rounded rectangles and additional polygons later. Use geometric fitting, corner/closure checks, live preview and a conservative confidence threshold. Keep an adjustable handle before release and retain freehand ink if uncertain.
 - **Gripes triage.** Treat `gripes.md` as field reports rather than confirmed Shaypr bugs. Prioritize touch and native save recovery on the Latitude, then PDF performance and fidelity. Reproduce tool and platform-specific failures before assigning changes. Existing wins such as stacking, page-setting round trips, and a synthetic PDF undo profile stay checked off.
 
 ## Proposed future checklist
@@ -47,5 +47,5 @@ These ratings cover the notes you supplied in `tasks.md`. They are proposals awa
 - [ ] Approve a notebook library, writing desk and optional first-run flow as one design direction.
 - [ ] Prototype and visually review both wide and narrow layouts, including palette placement for either hand.
 - [ ] Select the ranked feature groups to implement after the redesign review.
-- [ ] Decide which additional snap shapes should ship first and verify the existing hold gesture on the Latitude.
+- [ ] Verify the supported hold-to-snap shapes on the Latitude.
 - [ ] Record baseline startup, save/reopen, PDF fidelity and live ink measurements before changing the storage or rendering architecture.

@@ -322,5 +322,6 @@ also reduce the time to disappear the region to even lower its happening very of
 
 - [x] ~~Review both supplied design references and rank the proposed features in redesign.md.~~
 - [ ] Review and pick future items from [redesign.md](redesign.md) before implementation.
-- [ ] Decide the next hold-to-snap shapes beyond straight lines and circles.
+- [x] ~~Extend hold-to-snap with ellipses, triangles, rectangles, and arrows.~~
+- [ ] Verify all hold-to-snap shapes on the Latitude.
 - [x] ~~Cut the touch-region release time and accept obvious restarts away from the palm sooner.~~

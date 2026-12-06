@@ -374,10 +374,25 @@ impl Brush {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug)]
 enum HeldShape {
     Line { start: Element },
-    Circle { center: na::Vector2<f64>, radius: f64, handle_radius: f64 },
+    Arrow {
+        start: Element,
+        tip: na::Vector2<f64>,
+        handle: na::Vector2<f64>,
+        head_ratio: f64,
+    },
+    Ellipse {
+        center: na::Vector2<f64>,
+        axes: na::Vector2<f64>,
+        handle_radius: f64,
+    },
+    Polygon {
+        center: na::Vector2<f64>,
+        vertices: Vec<na::Vector2<f64>>,
+        handle_radius: f64,
+    },
 }
 
 impl HeldShape {
@@ -402,6 +417,10 @@ impl HeldShape {
             }
         }
 
+        if let Some(arrow) = fit_arrow(samples, zoom) {
+            return Some(arrow);
+        }
+
         let (min, max) = samples.iter().fold((first.pos, first.pos), |(min, max), point| {
             (min.inf(&point.pos), max.sup(&point.pos))
         });
@@ -409,29 +428,182 @@ impl HeldShape {
         let radius = (size.x + size.y) * 0.25;
         let center = (min + max) * 0.5;
         let handle_radius = (last.pos - center).norm();
-        if samples.len() < 7 || radius * zoom < 12.0 || size.x.min(size.y) < size.x.max(size.y) * 0.65
+        if samples.len() < 7 || size.x.min(size.y) * zoom < 18.0
             || length > radius * 0.95 || path_length < 4.2 * radius
         {
             return None;
         }
-        let error = samples.iter().map(|point| ((point.pos - center).norm() - radius).abs()).sum::<f64>()
-            / samples.len() as f64;
-        (error <= radius * 0.24).then_some(Self::Circle { center, radius, handle_radius })
+
+        if let Some(vertices) = fit_closed_polygon(samples, size.norm() * 0.055) {
+            return Some(Self::Polygon { center, vertices, handle_radius });
+        }
+
+        let mut axes = size * 0.5;
+        let error = samples.iter().map(|point| {
+            ((point.pos - center).component_div(&axes).norm() - 1.0).abs()
+        }).sum::<f64>() / samples.len() as f64;
+        if error > 0.19 {
+            return None;
+        }
+        if axes.x.min(axes.y) >= axes.x.max(axes.y) * 0.85 {
+            axes = na::Vector2::repeat(radius);
+        }
+        Some(Self::Ellipse { center, axes, handle_radius })
     }
 
-    fn path(self, endpoint: Element) -> PenPath {
+    fn path(&self, endpoint: Element) -> PenPath {
+        let scale = |center: &na::Vector2<f64>, handle_radius: f64| {
+            if handle_radius > 0.0 {
+                ((endpoint.pos - center).norm() / handle_radius).max(0.06)
+            } else {
+                1.0
+            }
+        };
+        let point = |position| Element::new(position, endpoint.pressure);
         match self {
-            Self::Line { start } => PenPath::new_w_segments(start, [Segment::LineTo { end: endpoint }]),
-            Self::Circle { center, radius, handle_radius } => {
-                let radius = (radius + (endpoint.pos - center).norm() - handle_radius).max(1.0);
-                let point = |index: usize| {
+            Self::Line { start } => PenPath::new_w_segments(*start, [Segment::LineTo { end: endpoint }]),
+            Self::Arrow { start, tip, handle, head_ratio } => {
+                let tip = tip + (endpoint.pos - handle);
+                let shaft = tip - start.pos;
+                let back = -shaft * *head_ratio;
+                let side = na::vector![-back.y, back.x] * 0.55;
+                PenPath::new_w_segments(*start, [tip, tip + back + side, tip, tip + back - side]
+                    .into_iter().map(|position| Segment::LineTo { end: point(position) }))
+            }
+            Self::Ellipse { center, axes, handle_radius } => {
+                let zoom = scale(center, *handle_radius);
+                let at = |index: usize| {
                     let angle = std::f64::consts::TAU * index as f64 / 64.0;
-                    Element::new(center + na::vector![angle.cos(), angle.sin()] * radius, endpoint.pressure)
+                    point(center + na::vector![angle.cos(), angle.sin()].component_mul(axes) * zoom)
                 };
-                PenPath::new_w_segments(point(0), (1..=64).map(|index| Segment::LineTo { end: point(index) }))
+                PenPath::new_w_segments(at(0), (1..=64).map(|i| Segment::LineTo { end: at(i) }))
+            }
+            Self::Polygon { center, vertices, handle_radius } => {
+                let zoom = scale(center, *handle_radius);
+                let at = |vertex: &na::Vector2<f64>| point(center + (vertex - center) * zoom);
+                PenPath::new_w_segments(
+                    at(&vertices[0]),
+                    vertices[1..].iter().chain(&vertices[..1]).map(|vertex| Segment::LineTo { end: at(vertex) }),
+                )
             }
         }
     }
+}
+
+fn fit_arrow(samples: &[Element], zoom: f64) -> Option<HeldShape> {
+    let start = *samples.first()?;
+    let handle = samples.last()?.pos;
+    let (tip_index, tip) = samples.iter().enumerate().max_by(|(_, a), (_, b)| {
+        (a.pos - start.pos).norm_squared().total_cmp(&(b.pos - start.pos).norm_squared())
+    })?;
+    let shaft = tip.pos - start.pos;
+    let length = shaft.norm();
+    if tip_index < 2 || samples.len().saturating_sub(tip_index) < 5 || length * zoom < 48.0 {
+        return None;
+    }
+    let forward = shaft / length;
+    let side = na::vector![-forward.y, forward.x];
+    if samples[..tip_index].iter().any(|point| {
+        ((point.pos - start.pos).dot(&side)).abs() > length * 0.08
+    }) {
+        return None;
+    }
+    let end = handle - tip.pos;
+    let back = -end.dot(&forward);
+    let lateral = end.dot(&side);
+    if !(length * 0.10..=length * 0.45).contains(&back) || lateral.abs() < back * 0.25 {
+        return None;
+    }
+    let mut opposite_arm = false;
+    let mut returned_to_tip = false;
+    for point in &samples[tip_index + 1..] {
+        let offset = point.pos - tip.pos;
+        let depth = -offset.dot(&forward);
+        let span = offset.dot(&side);
+        if depth > length * 0.5 || span.abs() > length * 0.35 {
+            return None;
+        }
+        if depth >= back * 0.45 && span * lateral < -back * back * 0.1 {
+            opposite_arm = true;
+        }
+        if opposite_arm && offset.norm() < back * 0.32 {
+            returned_to_tip = true;
+        }
+    }
+    returned_to_tip.then_some(HeldShape::Arrow { start, tip: tip.pos, handle, head_ratio: back / length })
+}
+
+fn fit_closed_polygon(samples: &[Element], tolerance: f64) -> Option<Vec<na::Vector2<f64>>> {
+    let start = samples.first()?.pos;
+    let split = samples.iter().enumerate().max_by(|(_, a), (_, b)| {
+        (a.pos - start).norm_squared().total_cmp(&(b.pos - start).norm_squared())
+    })?.0;
+    let mut points: Vec<_> = samples.iter().map(|sample| sample.pos).collect();
+    *points.last_mut()? = start;
+    let mut corners = vec![start];
+    simplify_edges(&points[..=split], tolerance, &mut corners)?;
+    simplify_edges(&points[split..], tolerance, &mut corners)?;
+    corners.pop();
+    if corners.len() >= 4 {
+        let before = corners[0] - *corners.last()?;
+        let after = corners[1] - corners[0];
+        if before.normalize().dot(&after.normalize()) > 0.94 {
+            corners.remove(0);
+        }
+    }
+    if !matches!(corners.len(), 3 | 4) {
+        return None;
+    }
+    let edges: Vec<_> = (0..corners.len()).map(|i| corners[(i + 1) % corners.len()] - corners[i]).collect();
+    let turns: Vec<_> = (0..edges.len()).map(|i| {
+        let a = edges[i];
+        let b = edges[(i + 1) % edges.len()];
+        (a.x * b.y - a.y * b.x) / (a.norm() * b.norm())
+    }).collect();
+    if !(turns.iter().all(|turn| *turn > 0.30) || turns.iter().all(|turn| *turn < -0.30)) {
+        return None;
+    }
+    if corners.len() == 3 {
+        return Some(corners);
+    }
+
+    // Project onto a perpendicular basis to make the four corners exact right angles.
+    if turns.iter().any(|turn| turn.abs() < 0.86) {
+        return None;
+    }
+    let start = corners[0];
+    let u = edges[0].normalize();
+    let v = na::vector![-u.y, u.x] * turns[0].signum();
+    let (width, height) = corners.iter().fold((0.0_f64, 0.0_f64), |(w, h), p| {
+        let delta = p - start;
+        (w.max(delta.dot(&u)), h.max(delta.dot(&v)))
+    });
+    (width > tolerance * 2.0 && height > tolerance * 2.0).then(|| vec![
+        start, start + u * width, start + u * width + v * height, start + v * height,
+    ])
+}
+
+fn simplify_edges(points: &[na::Vector2<f64>], tolerance: f64, output: &mut Vec<na::Vector2<f64>>) -> Option<()> {
+    if points.len() < 2 || output.len() > 5 {
+        return None;
+    }
+    let start = points[0];
+    let end = *points.last()?;
+    let axis = end - start;
+    let length = axis.norm();
+    let distance = |point: &na::Vector2<f64>| {
+        let delta = point - start;
+        if length == 0.0 { delta.norm() } else { (axis.x * delta.y - axis.y * delta.x).abs() / length }
+    };
+    let candidate = (1..points.len() - 1).map(|i| (i, distance(&points[i])))
+        .max_by(|a, b| a.1.total_cmp(&b.1));
+    if let Some((index, maximum)) = candidate && maximum > tolerance {
+        simplify_edges(&points[..=index], tolerance, output)?;
+        simplify_edges(&points[index..], tolerance, output)?;
+    } else {
+        output.push(end);
+    }
+    Some(())
 }
 
 /// An in-progress brush stroke owned by one touch contact.
@@ -451,7 +623,7 @@ pub struct TouchBrushStroke {
 impl TouchBrushStroke {
     pub fn update(&mut self, element: Element, now: Instant) {
         self.last_element = element;
-        if let Some(shape) = self.shape {
+        if let Some(shape) = &self.shape {
             self.stroke.path = shape.path(element);
             return;
         }
@@ -540,7 +712,7 @@ impl Engine {
         now: Instant,
     ) -> WidgetFlags {
         let endpoint = element.unwrap_or(touch.last_element);
-        if let Some(shape) = touch.shape {
+        if let Some(shape) = &touch.shape {
             touch.stroke.path = shape.path(endpoint);
         } else {
             touch.push(PenEvent::Up {
@@ -607,8 +779,44 @@ mod tests {
             element(angle.cos() * 35.0, angle.sin() * 34.0)
         }).collect();
         assert!(matches!(HeldShape::fit(&line, 1.0), Some(HeldShape::Line { .. })));
-        assert!(matches!(HeldShape::fit(&circle, 1.0), Some(HeldShape::Circle { .. })));
+        assert!(matches!(HeldShape::fit(&circle, 1.0), Some(HeldShape::Ellipse { .. })));
         assert!(HeldShape::fit(&zigzag, 1.0).is_none());
+    }
+
+    #[test]
+    fn snaps_an_arrow_with_two_arms_and_a_clear_shaft() {
+        let points = [
+            (0.0, 0.0), (25.0, 3.0), (60.0, -2.0), (100.0, 0.0),
+            (90.0, -7.0), (79.0, -13.0), (91.0, -5.0), (99.0, 0.0),
+            (89.0, 6.0), (80.0, 12.0),
+        ];
+        let samples: Vec<_> = points.into_iter().map(|(x, y)| {
+            Element::new(na::vector![x, y], Element::PRESSURE_DEFAULT)
+        }).collect();
+        assert!(matches!(HeldShape::fit(&samples, 1.0), Some(HeldShape::Arrow { .. })));
+    }
+
+    #[test]
+    fn fits_closed_rectangles_triangles_and_elongated_ellipses() {
+        let polygon = |vertices: &[(f64, f64)]| {
+            let points = vertices.windows(2).flat_map(|pair| (0..8).map(move |i| {
+                let t = i as f64 / 8.0;
+                na::vector![pair[0].0 * (1.0 - t) + pair[1].0 * t, pair[0].1 * (1.0 - t) + pair[1].1 * t]
+            })).chain(std::iter::once(na::vector![vertices[0].0, vertices[0].1]));
+            points.map(|point| Element::new(point, Element::PRESSURE_DEFAULT)).collect::<Vec<_>>()
+        };
+        for (vertices, corners) in [
+            (&[(0.0, 0.0), (90.0, 0.0), (90.0, 55.0), (0.0, 54.0), (0.0, 0.0)][..], 4),
+            (&[(0.0, 0.0), (70.0, 5.0), (40.0, 65.0), (0.0, 0.0)][..], 3),
+        ] {
+            let fitted = HeldShape::fit(&polygon(vertices), 1.0).unwrap();
+            assert!(matches!(fitted, HeldShape::Polygon { vertices, .. } if vertices.len() == corners));
+        }
+        let ellipse: Vec<_> = (0..=40).map(|i| {
+            let angle = std::f64::consts::TAU * i as f64 / 40.0;
+            Element::new(na::vector![55.0 * angle.cos(), 25.0 * angle.sin()], Element::PRESSURE_DEFAULT)
+        }).collect();
+        assert!(matches!(HeldShape::fit(&ellipse, 1.0), Some(HeldShape::Ellipse { axes, .. }) if axes.x > 2.0 * axes.y));
     }
 
     #[test]
