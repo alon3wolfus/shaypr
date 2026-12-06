@@ -18,7 +18,7 @@
 - [x] ~~Separate the notebook home from the writing desk and add pinned, recent, and folder views.~~
 - [x] ~~Show the current notebook and a typed text preview in the library.~~
 - [x] ~~Add artwork and handwriting thumbnails to notebook previews.~~
-- [ ] Keep the page prominent with a compact toolbar and consistent Shaypr accents.
+- [x] ~~Compact the Simple writing controls and use the Shaypr accent for active tools.~~
 - [x] ~~Prototype hold-to-shape with geometric line and circle fitting, a stationary-tip trigger, and adjustable snapping before release.~~
 
 ### Local notebook features inspired by iPad Notes

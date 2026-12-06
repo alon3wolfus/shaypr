@@ -285,6 +285,17 @@ toast {
     background-color: mix(@window_bg_color, var(--shaypr-accent), 0.05);
     box-shadow: 0 6px 18px alpha(black, 0.18);
 }
+.shaypr.compact-writing-tools .overlay_toolbar {
+    padding: 4px;
+    border-radius: 14px;
+}
+.shaypr.compact-writing-tools .overlay_toolbar_scrollable {
+    border-radius: 14px;
+}
+.shaypr .overlay_toolbar button:checked {
+    color: @window_fg_color;
+    background-color: alpha(var(--shaypr-accent), 0.26);
+}
 .shaypr .scriptum-mode-switch:checked {
     background-color: var(--shaypr-accent);
     color: white;
