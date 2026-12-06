@@ -42,7 +42,7 @@
 - [x] ~~Add Quick Note capture from the library, the editor menu, and a keyboard shortcut.~~
 - [ ] Add optional document scanning with crop and perspective correction. [Capture](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
 - [x] ~~Add local audio recording and playback.~~ Capture uses installed FFmpeg and the default PulseAudio-compatible microphone. Playback uses GTK media controls.
-- [ ] Evaluate optional offline audio transcription. [Audio recording](https://support.apple.com/guide/ipad/record-and-transcribe-audio-ipadd0bde806/ipados)
+- [x] ~~Evaluate optional offline audio transcription.~~ Compare a quantized Whisper.cpp model for batch lecture transcription with a small Vosk model for live single-language captions. Both can run locally on CPU. The installed FFmpeg has neither a Whisper nor an ASR filter, and neither standalone recognizer or model was available locally, so accuracy and speed are unmeasured. Prototype batch mode against a short consented recording before adding a model download or a live capture path. [Whisper.cpp](https://github.com/ggml-org/whisper.cpp) · [Vosk models](https://alphacephei.com/vosk/models)
 - [x] ~~Add Markdown export for typed notes.~~
 - [x] ~~Verify that PDF export includes every annotated page.~~ Covered by a three-page import, annotation, export and raster check. [Export](https://support.apple.com/en-gb/guide/ipad/ipad50c393a8/26/ipados/26)
 - [ ] Evaluate local note locking and optional equation evaluation. [Notes features](https://support.apple.com/en-lamr/118442)
