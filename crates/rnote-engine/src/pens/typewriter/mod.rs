@@ -812,6 +812,35 @@ impl Typewriter {
         widget_flags
     }
 
+    pub(crate) fn toggle_checklist_item(&mut self, view: &mut EngineViewMut) -> WidgetFlags {
+        let TypewriterState::Modifying { stroke_key, cursor, .. } = &self.state else {
+            return WidgetFlags::default();
+        };
+        let Some(Stroke::TextStroke(stroke)) = view.store.get_stroke_mut(*stroke_key) else {
+            return WidgetFlags::default();
+        };
+        let cursor = cursor.cur_cursor();
+        let start = stroke.text[..cursor].rfind('\n').map_or(0, |newline| newline + 1);
+        let marker = stroke.text[start..].chars().next();
+        let replacement = match marker {
+            Some('☐') => "☑",
+            Some('☑') => "☐",
+            _ => return WidgetFlags::default(),
+        };
+        // Both markers occupy three UTF-8 bytes, preserving selections and attribute ranges.
+        stroke.text.replace_range(start..start + replacement.len(), replacement);
+        view.store.update_geometry_for_stroke(*stroke_key);
+        view.store.regenerate_rendering_for_stroke(
+            *stroke_key,
+            view.camera.viewport(),
+            view.camera.image_scale(),
+        );
+        let mut flags = view.store.record(Instant::now());
+        flags.store_modified = true;
+        flags.redraw = true;
+        flags
+    }
+
     // Change the text style of the text stroke that is currently being modified.
     pub(crate) fn change_text_style_in_modifying_stroke<F>(
         &mut self,
@@ -974,5 +1003,18 @@ fn play_sound(
 ) {
     if let Some(audioplayer) = audioplayer {
         audioplayer.play_typewriter_key_sound(keyboard_key);
+    }
+}
+
+#[cfg(test)]
+mod checklist_tests {
+    #[test]
+    fn toggles_only_the_current_checklist_line() {
+        let mut engine = crate::Engine::default();
+        let _ = engine.insert_text("☐ First\n☐ Take notes in café".into(), None);
+        let _ = engine.text_toggle_checklist_item();
+        assert_eq!(engine.take_snapshot().typed_text(), "☐ First\n☑ Take notes in café");
+        let _ = engine.text_toggle_checklist_item();
+        assert_eq!(engine.take_snapshot().typed_text(), "☐ First\n☐ Take notes in café");
     }
 }

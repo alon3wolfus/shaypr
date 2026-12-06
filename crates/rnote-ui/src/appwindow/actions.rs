@@ -519,6 +519,33 @@ impl RnAppWindow {
                 appwindow.handle_widget_flags(widget_flags, &canvas);
             }
         ));
+        for (name, size) in [("text-title", 36.0), ("text-heading", 25.0), ("text-body", 16.0)] {
+            let action = gio::SimpleAction::new(name, None);
+            action.connect_activate(clone!(#[weak(rename_to = appwindow)] self, move |_, _| {
+                let Some(canvas) = appwindow.active_tab_canvas() else { return; };
+                appwindow.engine_config().write().pens_config.typewriter_config.text_style.font_size = size;
+                let flags = canvas.engine_mut().text_change_size(size);
+                appwindow.handle_widget_flags(flags, &canvas);
+                appwindow.refresh_ui();
+            }));
+            self.add_action(&action);
+        }
+        let checklist = gio::SimpleAction::new("insert-checklist-item", None);
+        checklist.connect_activate(clone!(#[weak(rename_to = appwindow)] self, move |_, _| {
+            let Some(canvas) = appwindow.active_tab_canvas() else { return; };
+            let flags = canvas.engine_mut().insert_text("☐ ".to_owned(), None);
+            appwindow.handle_widget_flags(flags, &canvas);
+        }));
+        self.add_action(&checklist);
+
+        let toggle = gio::SimpleAction::new("toggle-checklist-item", None);
+        toggle.connect_activate(clone!(#[weak(rename_to = appwindow)] self, move |_, _| {
+            let Some(canvas) = appwindow.active_tab_canvas() else { return; };
+            let flags = canvas.engine_mut().text_toggle_checklist_item();
+            appwindow.handle_widget_flags(flags, &canvas);
+        }));
+        self.add_action(&toggle);
+
         // Text Bold
         action_text_bold.connect_activate(clone!(
             #[weak(rename_to=appwindow)]
