@@ -139,6 +139,20 @@ mod tests {
     }
 
     #[test]
+    fn navigation_starts_only_after_the_writing_tip_and_palm_release() {
+        use TouchMode::{Navigate, Single};
+        use TouchPhase::{Begin, End, Update};
+        let mut router = TouchRouter::default();
+        assert_eq!(router.route(1, Begin, Single, true), TouchRoute::Ink(Single));
+        assert_eq!(router.route(2, Begin, Single, false), TouchRoute::Ignore);
+        assert_eq!(router.route(1, Update, Navigate, true), TouchRoute::Ink(Single));
+        assert_eq!(router.route(1, End, Navigate, true), TouchRoute::Ink(Single));
+        assert_eq!(router.route(2, Update, Navigate, true), TouchRoute::Ignore);
+        assert_eq!(router.route(2, End, Navigate, true), TouchRoute::Ignore);
+        assert_eq!(router.route(3, Begin, Navigate, true), TouchRoute::Native);
+    }
+
+    #[test]
     fn multitouch_changes_take_effect_after_all_contacts_lift() {
         let mut router = TouchRouter::default();
         let (navigate, multi) = (TouchMode::Navigate, TouchMode::Multi);

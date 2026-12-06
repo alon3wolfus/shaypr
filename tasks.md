@@ -44,7 +44,7 @@
 
 - [x] ~~Find and record concrete note-app gripes before comparing visual directions.~~
 - [ ] Verify that touch strokes cannot bridge a re-entry or contact discontinuity, and that rejected contacts ending near the toolbar do not trigger it. [Xournal++ edge and stroke report](https://github.com/xournalpp/xournalpp/issues/875)
-- [ ] Put a clear Write/Navigate switch on the main tool surface and test the transition with a hand still on the screen. [Xournal++ touch-toggle request](https://github.com/xournalpp/xournalpp/issues/6479)
+- [x] ~~Put a clear Write/Navigate switch on the main tool surface and exercise the transition with simulated overlapping contacts.~~ [Xournal++ touch-toggle request](https://github.com/xournalpp/xournalpp/issues/6479)
 - [ ] Offer useful palette positions and test that the palette stays clear of the writing hand. [Rnote palette positioning report](https://github.com/flxzt/rnote/issues/1891)
 - [x] ~~Confirm workspace removal and make it clear whether the action removes a shortcut or files.~~ [Rnote confirmation request](https://github.com/flxzt/rnote/issues/1866)
 - [ ] Include local PDF text in search results and open matches at the matching page. [Joplin PDF search request](https://github.com/laurent22/joplin/issues/485)

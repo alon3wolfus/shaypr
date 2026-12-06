@@ -23,6 +23,8 @@ mod imp {
         #[template_child]
         pub(crate) right_sidebar_reveal_toggle: TemplateChild<ToggleButton>,
         #[template_child]
+        pub(crate) writing_mode_toggle: TemplateChild<ToggleButton>,
+        #[template_child]
         pub(crate) advanced_toolbar_toggle: TemplateChild<ToggleButton>,
         #[template_child]
         pub(crate) canvasmenu: TemplateChild<RnCanvasMenu>,
@@ -123,6 +125,15 @@ impl RnMainHeader {
 
         imp.canvasmenu.get().init(appwindow);
         imp.appmenu.get().init(appwindow);
+        imp.writing_mode_toggle
+            .bind_property("active", &imp.writing_mode_toggle.get(), "label")
+            .transform_to(|_, active: bool| Some(if active {
+                gettext("Write")
+            } else {
+                gettext("Navigate")
+            }))
+            .sync_create()
+            .build();
 
         // add controllers to elements to prevent accidental resizes: left buttons
         let capture_left = EventControllerLegacy::builder()
