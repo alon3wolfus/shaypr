@@ -46,6 +46,13 @@ impl Default for EngineSnapshot {
 }
 
 impl EngineSnapshot {
+    pub fn searchable_typed_text(&self) -> String {
+        self.stroke_components.values().filter_map(|stroke| match stroke.as_ref() {
+            Stroke::TextStroke(text) => Some(text.text.as_str()),
+            _ => None,
+        }).collect::<Vec<_>>().join("\n").to_lowercase()
+    }
+
     /// Loads a snapshot from the bytes of a .rnote file.
     ///
     /// To import this snapshot into the current engine, use [`Engine::load_snapshot()`].

@@ -277,6 +277,96 @@ impl RnWorkspaceBrowser {
         settings.connect_changed(Some("recent-notes"), move |settings, _| refresh(settings));
     }
 
+    fn setup_notebook_search(&self) -> FilterListModel {
+        use std::{cell::RefCell, rc::Rc};
+
+        let state = Rc::new(RefCell::new(NotebookSearch::default()));
+        let filter = CustomFilter::new({
+            let state = state.clone();
+            move |item| {
+                let Some(info) = item.downcast_ref::<gio::FileInfo>() else { return false; };
+                let state = state.borrow();
+                state.matches(&info.display_name(), note_uri(item).as_deref())
+            }
+        });
+        let dir = self.imp().dir_list.clone();
+        let rebuild = {
+            let dir = dir.downgrade();
+            let filter = filter.downgrade();
+            let state = state.clone();
+            move || {
+                let (Some(dir), Some(filter)) = (dir.upgrade(), filter.upgrade()) else { return; };
+                let generation = {
+                    let mut search = state.borrow_mut();
+                    if search.query.is_empty() || search.index_started {
+                        return;
+                    }
+                    search.index_started = true;
+                    search.generation
+                };
+                let files: Vec<_> = (0..dir.n_items()).filter_map(|index| dir.item(index))
+                    .filter_map(|item| note_uri(&item)).collect();
+                let filter = filter.downgrade();
+                let state = Rc::downgrade(&state);
+                glib::spawn_future_local(async move {
+                    for uri in files {
+                        let Some(state) = state.upgrade() else { return; };
+                        if state.borrow().generation != generation {
+                            return;
+                        }
+                        let file = gio::File::for_uri(uri.as_str());
+                        let text = if let Ok((bytes, _)) = file.load_bytes_future().await {
+                            rnote_engine::engine::EngineSnapshot::load_from_rnote_bytes(bytes.to_vec()).await
+                                .ok().map(|note| note.searchable_typed_text())
+                        } else {
+                            None
+                        };
+                        let mut search = state.borrow_mut();
+                        if search.generation != generation {
+                            return;
+                        }
+                        if let Some(text) = text {
+                            search.text.insert(uri.to_string(), text);
+                        }
+                    }
+                    if let Some(filter) = filter.upgrade() {
+                        filter.changed(FilterChange::Different);
+                    }
+                });
+            }
+        };
+        let on_query = rebuild.clone();
+        self.imp().files_search.connect_search_changed(clone!(
+            #[weak]
+            filter,
+            #[strong]
+            state,
+            move |entry| {
+                let query = entry.text().trim().to_lowercase();
+                let empty = query.is_empty();
+                {
+                    let mut search = state.borrow_mut();
+                    search.query = query;
+                    if empty && search.index_started {
+                        search.invalidate();
+                    }
+                }
+                filter.changed(FilterChange::Different);
+                on_query();
+            }
+        ));
+        dir.connect_items_changed(clone!(
+            #[weak]
+            filter,
+            move |_, _, _, _| {
+                state.borrow_mut().invalidate();
+                filter.changed(FilterChange::Different);
+                rebuild();
+            }
+        ));
+        FilterListModel::new(Some(dir), Some(filter))
+    }
+
     fn setup_files_list(&self, appwindow: &RnAppWindow) {
         let imp = self.imp();
         self.setup_recent_notes(appwindow);
@@ -325,25 +415,7 @@ impl RnWorkspaceBrowser {
         notes_sorter.append(create_human_numeric_sorter());
         let files_sorter = create_files_sorter();
 
-        let query = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
-        let search_filter = CustomFilter::new({
-            let query = query.clone();
-            move |item| {
-                let query = query.borrow();
-                query.is_empty() || item.downcast_ref::<gio::FileInfo>().is_some_and(|info| {
-                    info.display_name().to_lowercase().contains(query.as_str())
-                })
-            }
-        });
-        imp.files_search.connect_search_changed(clone!(
-            #[weak]
-            search_filter,
-            move |entry| {
-                *query.borrow_mut() = entry.text().trim().to_lowercase();
-                search_filter.changed(FilterChange::Different);
-            }
-        ));
-        let searched_files = FilterListModel::new(Some(imp.dir_list.clone()), Some(search_filter));
+        let searched_files = self.setup_notebook_search();
 
         let folders_list_model = SortListModel::new(
             Some(FilterListModel::new(
@@ -665,6 +737,27 @@ fn create_notes_filter() -> EveryFilter {
     every_filter
 }
 
+#[derive(Default)]
+struct NotebookSearch {
+    query: String,
+    text: std::collections::HashMap<String, String>,
+    generation: u64,
+    index_started: bool,
+}
+
+impl NotebookSearch {
+    fn matches(&self, title: &str, uri: Option<&str>) -> bool {
+        self.query.is_empty() || title.to_lowercase().contains(&self.query)
+            || uri.and_then(|uri| self.text.get(uri)).is_some_and(|text| text.contains(&self.query))
+    }
+
+    fn invalidate(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.index_started = false;
+        self.text.clear();
+    }
+}
+
 fn order_note_dates(a: &gio::FileInfo, b: &gio::FileInfo, mode: u32) -> std::cmp::Ordering {
     let (seconds, micros) = match mode {
         1 => ("time::modified", "time::modified-usec"),
@@ -774,6 +867,17 @@ fn create_human_numeric_sorter() -> CustomSorter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn note_search_matches_indexed_text_and_filename_and_clears_stale_results() {
+        let mut search = NotebookSearch { query: "gravity".into(), ..Default::default() };
+        search.text.insert("file:///a".into(), "effects of gravity".into());
+        assert!(search.matches("Physics", Some("file:///a")));
+        assert!(search.matches("Gravity diagrams", None));
+        assert!(!search.matches("Chemistry", Some("file:///b")));
+        search.invalidate();
+        assert!(!search.matches("Physics", Some("file:///a")));
+    }
 
     #[test]
     fn date_sort_uses_the_requested_timestamp_and_places_missing_dates_last() {
