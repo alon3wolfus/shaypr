@@ -42,6 +42,7 @@ rnote_ui_sources = files(
     'app/mod.rs',
     'appmenu.rs',
     'appwindow/actions.rs',
+    'appwindow/docscan.rs',
     'appwindow/appsettings.rs',
     'appwindow/imp.rs',
     'appwindow/mod.rs',

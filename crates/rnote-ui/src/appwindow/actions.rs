@@ -34,6 +34,11 @@ impl RnAppWindow {
     /// We can then either toggle the state through activating the action, or set the state explicitly through
     /// `action.change_state(<request>)`
     pub(crate) fn setup_actions(&self) {
+        let scan = gio::SimpleAction::new("scan-document-photo", None);
+        scan.connect_activate(clone!(#[weak(rename_to = appwindow)] self, move |_, _| {
+            glib::spawn_future_local(super::docscan::open(appwindow));
+        }));
+        self.add_action(&scan);
         let action_fullscreen = gio::PropertyAction::new("fullscreen", self, "fullscreened");
         self.add_action(&action_fullscreen);
         let action_open_settings = gio::SimpleAction::new("open-settings", None);

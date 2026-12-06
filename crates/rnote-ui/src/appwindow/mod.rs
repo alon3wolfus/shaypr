@@ -1,6 +1,7 @@
 // Modules
 mod actions;
 mod appsettings;
+mod docscan;
 mod imp;
 
 // Imports
