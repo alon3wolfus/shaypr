@@ -12,6 +12,8 @@ pub(crate) use workspacerow::RnWorkspaceRow;
 // Imports
 use crate::appwindow::RnAppWindow;
 use crate::dialogs;
+use adw::prelude::{AlertDialogExt, AlertDialogExtManual};
+use gettextrs::gettext;
 use gtk4::{
     Button, CompositeTemplate, ListBox, ScrolledWindow, Widget, gdk, gio, glib, glib::clone,
     prelude::*, subclass::prelude::*,
@@ -136,7 +138,7 @@ impl RnWorkspacesBar {
         let n_items = self.imp().workspace_list.n_items();
 
         // never remove the last row
-        if n_items > 0 {
+        if n_items > 1 {
             let i = self
                 .selected_workspace_index()
                 .unwrap_or_else(|| n_items.saturating_sub(1));
@@ -496,12 +498,34 @@ impl RnWorkspacesBar {
             }
         ));
 
-        // Remove selected workspace
         action_remove_selected_workspace.connect_activate(clone!(
             #[weak(rename_to=workspacesbar)]
             self,
+            #[weak]
+            appwindow,
             move |_, _| {
-                workspacesbar.remove_selected_workspace();
+                let Some(entry) = workspacesbar.selected_workspacelistentry() else {
+                    return;
+                };
+                if workspacesbar.imp().workspace_list.n_items() <= 1 {
+                    return;
+                }
+                let dialog = adw::AlertDialog::new(
+                    Some(&gettext("Remove workspace shortcut?")),
+                    Some(&format!("{}\n\n{}", entry.name(), gettext("The folder and its files will stay on disk."))),
+                );
+                dialog.add_response("cancel", &gettext("Cancel"));
+                dialog.add_response("remove", &gettext("Remove Shortcut"));
+                dialog.set_default_response(Some("cancel"));
+                dialog.set_close_response("cancel");
+                dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+                glib::spawn_future_local(async move {
+                    if dialog.choose_future(Some(&appwindow)).await == "remove"
+                        && workspacesbar.selected_workspacelistentry().as_ref() == Some(&entry)
+                    {
+                        workspacesbar.remove_selected_workspace();
+                    }
+                });
             }
         ));
 
