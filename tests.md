@@ -13,3 +13,4 @@ Use a scratch notebook and a copy of any PDF you annotate. For an input failure,
 - [ ] **Visual review.** Check setup and the editor in light and dark mode at your normal display scale. Note any crowded controls or labels you cannot read comfortably.
 - [ ] **Notebook tags.** Enter `School, project` on a notebook card and press Enter. Filter by `#school` or by title plus `#project`. Restart, verify the tags persist, then clear them and press Enter.
 - [ ] **Handwriting thumbnails.** Save a note containing ink, return to the library, and check the card preview shows the handwriting. Open it and check that it opens the original note.
+- [ ] **Quick Note.** From the library and from an existing note with ink, press Ctrl+Shift+N. Confirm you land on a blank page and can return to the existing note with its ink intact.

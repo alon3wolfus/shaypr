@@ -36,7 +36,8 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
     controls.append(&heading);
     let open = gtk4::Button::with_label(&gettext("Open File…"));
     controls.append(&open);
-    let new = gtk4::Button::with_label(&gettext("New Notebook"));
+    let new = gtk4::Button::with_label(&gettext("Quick Note"));
+    new.set_action_name(Some("win.quick-note"));
     new.add_css_class("suggested-action");
     controls.append(&new);
     body.append(&controls);
@@ -87,7 +88,11 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
     }));
     window.add_action(&show_library);
 
-    new.connect_clicked(clone!(#[weak] window, #[weak] stack, move |_| {
+    let quick_note = gio::SimpleAction::new("quick-note", None);
+    quick_note.connect_activate(clone!(#[weak] window, #[weak] stack, move |_, _| {
+        if window.app().app_settings().is_some_and(|settings| !settings.boolean("toolbar-setup-complete")) {
+            return;
+        }
         stack.set_visible_child_name("editor");
         if window.active_tab_canvas().is_none_or(|canvas| {
             !canvas.empty() || canvas.output_file().is_some()
@@ -95,6 +100,9 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
             action.activate(None);
         }
     }));
+
+    window.add_action(&quick_note);
+    window.app().set_accels_for_action("win.quick-note", &["<Ctrl><Shift>n"]);
 
     open.connect_clicked(clone!(#[weak] window, #[weak] stack, move |_| {
         glib::spawn_future_local(async move {

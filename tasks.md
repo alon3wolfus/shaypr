@@ -34,7 +34,8 @@
 - [x] ~~Evaluate offline OCR for scanned pages and handwriting search.~~ Printed sample measured at 96.1% ordered word similarity in 0.95 s on a single 180 DPI page using installed Tesseract English data. The handwritten lecture sample produced largely unusable text in both a screenshot crop and a native render. Keep printed scan OCR and handwriting recognition as separate features. [Handwriting](https://support.apple.com/guide/ipad/add-drawings-and-handwriting-ipada87a6078/ipados)
 - [ ] Add rich text blocks, checklists, tables, and collapsible headings alongside handwriting. [Formatting](https://support.apple.com/en-in/guide/ipad/ipad99e3f0bb/ipados)
 - [ ] Add links between notes and previews for pasted links, photos, PDFs, and files. [Attachments and Quick Note](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
-- [ ] Add quick note capture and an optional document scanning workflow with crop and perspective correction. [Capture](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
+- [x] ~~Add Quick Note capture from the library, the editor menu, and a keyboard shortcut.~~
+- [ ] Add optional document scanning with crop and perspective correction. [Capture](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
 - [ ] Add local audio recording and playback first. Evaluate optional offline transcription separately. [Audio recording](https://support.apple.com/guide/ipad/record-and-transcribe-audio-ipadd0bde806/ipados)
 - [x] ~~Add Markdown export for typed notes.~~
 - [x] ~~Verify that PDF export includes every annotated page.~~ Covered by a three-page import, annotation, export and raster check. [Export](https://support.apple.com/en-gb/guide/ipad/ipad50c393a8/26/ipados/26)
