@@ -46,7 +46,9 @@
 - [x] ~~Evaluate optional offline audio transcription.~~ Compare a quantized Whisper.cpp model for batch lecture transcription with a small Vosk model for live single-language captions. Both can run locally on CPU. The installed FFmpeg has neither a Whisper nor an ASR filter, and neither standalone recognizer or model was available locally, so accuracy and speed are unmeasured. Prototype batch mode against a short consented recording before adding a model download or a live capture path. [Whisper.cpp](https://github.com/ggml-org/whisper.cpp) · [Vosk models](https://alphacephei.com/vosk/models)
 - [x] ~~Add Markdown export for typed notes.~~
 - [x] ~~Verify that PDF export includes every annotated page.~~ Covered by a three-page import, annotation, export and raster check. [Export](https://support.apple.com/en-gb/guide/ipad/ipad50c393a8/26/ipados/26)
-- [ ] Evaluate local note locking and optional equation evaluation. [Notes features](https://support.apple.com/en-lamr/118442)
+- [x] ~~Evaluate local note locking and optional equation evaluation.~~
+  - A password prompt over a regular note would leave plaintext on disk. A viable locked format needs a versioned encrypted container, authenticated encryption through a maintained library, a memory-hard password KDF, and explicit handling of autosave, thumbnails, search indexes, and attachments. The current native save and autosave paths would both need to write that container. [OWASP cryptographic storage](https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html) · [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+  - For typed arithmetic, start with an explicit Evaluate Selection action using a numeric expression parser such as meval. Limit input length, reject non-finite results, and insert the result only through ordinary undoable text editing. Handwritten math requires a separate recognizer. [meval](https://github.com/rekka/meval-rs)
 
 ## Shaypr visual direction and shape feedback
 
