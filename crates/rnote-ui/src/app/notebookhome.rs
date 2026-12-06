@@ -3,7 +3,7 @@ use adw::prelude::*;
 use futures::StreamExt;
 use gettextrs::gettext;
 use gtk4::{gio, glib, glib::clone};
-use std::{cell::Cell, collections::HashSet, path::PathBuf, rc::Rc};
+use std::{cell::{Cell, RefCell}, collections::HashSet, path::PathBuf, rc::Rc};
 
 pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
     let Some(editor) = AdwApplicationWindowExt::content(window) else {
@@ -44,6 +44,13 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
         .placeholder_text(gettext("Filter notebooks"))
         .build();
     body.append(&search);
+    let folder_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let up = gtk4::Button::with_label(&gettext("Up One Folder"));
+    folder_bar.append(&up);
+    let folder_name = gtk4::Label::new(None);
+    folder_name.set_ellipsize(gtk4::pango::EllipsizeMode::Start);
+    folder_bar.append(&folder_name);
+    body.append(&folder_bar);
     let status = gtk4::Label::new(None);
     status.set_xalign(0.0);
     status.add_css_class("dim-label");
@@ -113,16 +120,41 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
     search.connect_search_changed(clone!(#[weak] grid, move |_| grid.invalidate_filter()));
 
     let revision = Rc::new(Cell::new(0_u64));
-    stack.connect_visible_child_name_notify(clone!(
-        #[weak] window,
-        #[weak] grid,
-        #[weak] status,
-        move |stack| {
-            if stack.visible_child_name().as_deref() == Some("library") {
-                refresh_library(&window, stack, &grid, &status, revision.clone());
-            }
+    let directory = Rc::new(RefCell::new(None::<PathBuf>));
+    let navigate = Rc::new(clone!(
+        #[weak] window, #[weak] stack, #[weak] grid, #[weak] status,
+        #[weak] up, #[weak] folder_name,
+        #[strong] directory,
+        move |target: Option<PathBuf>| {
+            let root = library_folder(&window);
+            let target = target.filter(|path| root.as_ref().is_some_and(|root| path.starts_with(root)));
+            up.set_sensitive(target.as_ref().is_some_and(|path| Some(path) != root.as_ref()));
+            let folder = target.or(root);
+            folder_name.set_text(&folder.as_ref().map(|path| path.to_string_lossy()).unwrap_or_default());
+            directory.replace(folder.clone());
+            refresh_library(&window, &stack, &grid, &status, revision.clone(), folder);
         }
     ));
+    let home_navigation = navigate.clone();
+    stack.connect_visible_child_name_notify(move |stack| {
+        if stack.visible_child_name().as_deref() == Some("library") {
+            home_navigation(None);
+        }
+    });
+    up.connect_clicked({
+        let navigate = navigate.clone();
+        move |_| {
+            let parent = directory.borrow().as_ref().and_then(|path| path.parent()).map(PathBuf::from);
+            navigate(parent);
+        }
+    });
+    let open_folder = gio::SimpleAction::new("open-library-folder", Some(glib::VariantTy::STRING));
+    open_folder.connect_activate(move |_, path| {
+        if let Some(path) = path.and_then(|path| path.str()) {
+            navigate(Some(PathBuf::from(path)));
+        }
+    });
+    window.add_action(&open_folder);
     stack.set_visible_child_name(if open_editor { "editor" } else { "library" });
 }
 
@@ -139,13 +171,13 @@ fn refresh_library(
     grid: &gtk4::FlowBox,
     status: &gtk4::Label,
     revision: Rc<Cell<u64>>,
+    folder: Option<PathBuf>,
 ) {
     let generation = revision.get().wrapping_add(1);
     revision.set(generation);
     let settings = window.app().app_settings();
     let pinned = settings.as_ref().map(|settings| settings.strv("pinned-notes")).unwrap_or_default();
     let recent = settings.as_ref().map(|settings| settings.strv("recent-notes")).unwrap_or_default();
-    let folder = library_folder(window);
     let window = window.downgrade();
     let stack = stack.downgrade();
     let grid = grid.downgrade();
@@ -164,15 +196,21 @@ fn refresh_library(
                 }
             }
         }
+        let mut folders = Vec::new();
         if let Some(folder) = folder
             && let Ok(mut children) = async_fs::read_dir(folder).await
         {
             let mut paths = Vec::new();
             while let Some(Ok(child)) = children.next().await {
                 let path = child.path();
+                let kind = child.file_type().await;
+                if kind.as_ref().is_ok_and(|kind| kind.is_dir()) {
+                    folders.push(path);
+                    continue;
+                }
                 if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("rnote"))
                     && seen.insert(path.clone())
-                    && child.file_type().await.is_ok_and(|kind| kind.is_file())
+                    && kind.is_ok_and(|kind| kind.is_file())
                 {
                     paths.push(path);
                 }
@@ -188,7 +226,24 @@ fn refresh_library(
         while let Some(child) = grid.first_child() {
             grid.remove(&child);
         }
-        if entries.is_empty() {
+        folders.sort();
+        for folder in &folders {
+            let Some(name) = folder.file_name() else { continue; };
+            let button = gtk4::Button::with_label(&name.to_string_lossy());
+            button.set_widget_name(&name.to_string_lossy());
+            button.add_css_class("shaypr-notebook-card");
+            let folder = folder.clone();
+            button.connect_clicked(clone!(#[weak] window, move |_| {
+                if let Some(path) = folder.to_str()
+                    && let Some(action) = window.lookup_action("open-library-folder")
+                {
+                    use glib::variant::ToVariant;
+                    action.activate(Some(&path.to_variant()));
+                }
+            }));
+            grid.append(&button);
+        }
+        if entries.is_empty() && folders.is_empty() {
             status.set_text(&gettext("Open a notebook or create your first one."));
         } else {
             status.set_text(&format!("{} · {}", gettext("On this device"), entries.len()));

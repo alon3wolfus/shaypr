@@ -26,7 +26,7 @@
 - [x] ~~Add persistent pins for notes in the current folder.~~
 - [x] ~~Add notebook sorting by title, recently edited, or recently created.~~
 - [x] ~~Add a persistent recent notes list for opened and newly saved native notes.~~
-- [ ] Improve navigation of nested local folders. [Folders and pinning](https://support.apple.com/en-hk/guide/ipad/ipadc44c8c4a/ipados)
+- [x] ~~Browse nested local folders from the library and navigate back to its root.~~ [Folders and pinning](https://support.apple.com/en-hk/guide/ipad/ipadc44c8c4a/ipados)
 - [ ] Add tags, tag filtering, and saved searches using tags, dates, and attachment types. [Tags](https://support.apple.com/en-gb/guide/ipad/ipadf688557f/26/ipados/26) · [Smart Folders](https://support.apple.com/en-gb/guide/ipad/ipad0a267d6e/ipados)
 - [x] ~~Add quick filename search in the notebook browser.~~
 - [x] ~~Index note names and typed text locally in the active notebook folder.~~
