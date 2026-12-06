@@ -892,6 +892,14 @@ impl Engine {
         widget_flags
     }
 
+    pub fn text_toggle_heading_fold(&mut self) -> WidgetFlags {
+        if let Pen::Typewriter(typewriter) = self.penholder.current_pen_mut() {
+            typewriter.toggle_heading_fold(&mut engine_view_mut!(self))
+        } else {
+            WidgetFlags::default()
+        }
+    }
+
     pub fn text_toggle_checklist_item(&mut self) -> WidgetFlags {
         if let Pen::Typewriter(typewriter) = self.penholder.current_pen_mut() {
             typewriter.toggle_checklist_item(&mut engine_view_mut!(self))

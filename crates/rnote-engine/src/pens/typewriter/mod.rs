@@ -812,6 +812,32 @@ impl Typewriter {
         widget_flags
     }
 
+    pub(crate) fn toggle_heading_fold(&mut self, view: &mut EngineViewMut) -> WidgetFlags {
+        let TypewriterState::Modifying { stroke_key, cursor, modify_state, .. } = &mut self.state else {
+            return WidgetFlags::default();
+        };
+        let Some(Stroke::TextStroke(stroke)) = view.store.get_stroke_mut(*stroke_key) else {
+            return WidgetFlags::default();
+        };
+        if !stroke.toggle_fold() {
+            return WidgetFlags::default();
+        }
+        let length = stroke.text.len();
+        *cursor = GraphemeCursor::new(cursor.cur_cursor().min(length), length, true);
+        *modify_state = ModifyState::Idle;
+        view.store.update_geometry_for_stroke(*stroke_key);
+        view.store.regenerate_rendering_for_stroke(
+            *stroke_key,
+            view.camera.viewport(),
+            view.camera.image_scale(),
+        );
+        let mut flags = view.store.record(Instant::now());
+        flags.store_modified = true;
+        flags.redraw = true;
+        flags.resize = true;
+        flags
+    }
+
     pub(crate) fn toggle_checklist_item(&mut self, view: &mut EngineViewMut) -> WidgetFlags {
         let TypewriterState::Modifying { stroke_key, cursor, .. } = &self.state else {
             return WidgetFlags::default();
@@ -1008,6 +1034,24 @@ fn play_sound(
 
 #[cfg(test)]
 mod checklist_tests {
+    #[test]
+    fn heading_fold_survives_snapshot_without_losing_search_text() {
+        use crate::strokes::Stroke;
+        let mut engine = crate::Engine::default();
+        let _ = engine.insert_text("Café\nDetails remain searchable".into(), None);
+        let _ = engine.text_toggle_heading_fold();
+        let snapshot = engine.take_snapshot();
+        let stored = snapshot.stroke_components.values().next().unwrap();
+        assert!(matches!(stored.as_ref(), Stroke::TextStroke(stroke) if stroke.text == "Café"));
+        let bytes = serde_json::to_vec(&snapshot).unwrap();
+        let reopened: crate::engine::EngineSnapshot = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(reopened.typed_text(), "Café\nDetails remain searchable");
+        let mut expanded = stored.as_ref().clone();
+        let Stroke::TextStroke(stroke) = &mut expanded else { panic!("expected text stroke"); };
+        assert!(stroke.toggle_fold());
+        assert_eq!(stroke.text, "Café\nDetails remain searchable");
+    }
+
     #[test]
     fn toggles_only_the_current_checklist_line() {
         let mut engine = crate::Engine::default();

@@ -349,7 +349,7 @@ impl Engine {
                 Stroke::TextStroke(text) => Some(text),
                 _ => None,
             })
-            .filter(|stroke| !stroke.text.trim().is_empty())
+            .filter(|stroke| !stroke.full_text().trim().is_empty())
             .collect();
         text.sort_by(|first, second| {
             let a = first.bounds().mins;
@@ -358,7 +358,7 @@ impl Engine {
         });
         let mut markdown = String::new();
         for stroke in text {
-            for character in stroke.text.trim().chars() {
+            for character in stroke.full_text().trim().chars() {
                 if matches!(character, '\\' | '`' | '*' | '_' | '{' | '}' | '[' | ']' | '<' | '>' | '(' | ')' | '#' | '+' | '-' | '.' | '!' | '|' | '~' | '&') {
                     markdown.push('\\');
                 }

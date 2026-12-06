@@ -177,6 +177,10 @@
     </section>
     <section>
       <item>
+        <attribute name="label" translatable="yes">Fold or Unfold Text Below First Line</attribute>
+        <attribute name="action">win.toggle-heading-fold</attribute>
+      </item>
+      <item>
         <attribute name="label" translatable="yes">Insert Checklist Box</attribute>
         <attribute name="action">win.insert-checklist-item</attribute>
       </item>

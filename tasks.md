@@ -34,7 +34,7 @@
 - [x] ~~Evaluate offline OCR for scanned pages and handwriting search.~~ Printed sample measured at 96.1% ordered word similarity in 0.95 s on a single 180 DPI page using installed Tesseract English data. The handwritten lecture sample produced largely unusable text in both a screenshot crop and a native render. Keep printed scan OCR and handwriting recognition as separate features. [Handwriting](https://support.apple.com/guide/ipad/add-drawings-and-handwriting-ipada87a6078/ipados)
 - [x] ~~Add title, heading, and body presets and toggleable typed checklist items.~~
 - [x] ~~Insert a table from tab-separated values as editable text cells and grid lines.~~
-- [ ] Add collapsible headings alongside handwriting. [Formatting](https://support.apple.com/en-in/guide/ipad/ipad99e3f0bb/ipados)
+- [x] ~~Fold or unfold the body below the first line of a typed block.~~ Native files preserve the fold and search and Markdown include hidden text. [Formatting](https://support.apple.com/en-in/guide/ipad/ipad99e3f0bb/ipados)
 - [x] ~~Link local notebooks from their library cards.~~ Links currently belong to the local profile and follow file paths.
 - [x] ~~Link local photos, PDFs, and files from notebook cards and preview photo thumbnails.~~
 - [x] ~~Preview the first page of a linked PDF on the notebook card.~~

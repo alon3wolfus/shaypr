@@ -540,6 +540,13 @@ impl RnAppWindow {
             }));
             self.add_action(&action);
         }
+        let fold = gio::SimpleAction::new("toggle-heading-fold", None);
+        fold.connect_activate(clone!(#[weak(rename_to = appwindow)] self, move |_, _| {
+            let Some(canvas) = appwindow.active_tab_canvas() else { return; };
+            let flags = canvas.engine_mut().text_toggle_heading_fold();
+            appwindow.handle_widget_flags(flags, &canvas);
+        }));
+        self.add_action(&fold);
         let checklist = gio::SimpleAction::new("insert-checklist-item", None);
         checklist.connect_activate(clone!(#[weak(rename_to = appwindow)] self, move |_, _| {
             let Some(canvas) = appwindow.active_tab_canvas() else { return; };
