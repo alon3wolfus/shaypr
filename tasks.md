@@ -73,7 +73,7 @@
 - [x] ~~Include local PDF text in search results and open matches at the matching page.~~ Uses optional pdftotext and opens the first matching page in a new annotation tab. [Joplin PDF search request](https://github.com/laurent22/joplin/issues/485)
 - [x] ~~Shortlist distinct themes from real note apps.~~
 - [x] ~~Apply the notebook library and writing-desk direction, with optional preferences and a separate full-window calibration step.~~
-- [ ] During testing, close the previous Shaypr window normally before opening a fresh one and respect any save prompt.
+- [x] ~~Verify that a normal desktop close completes before opening one fresh Shaypr window.~~ If a save prompt keeps a window open, leave it in place.
 
 ### Theme shortlist
 
