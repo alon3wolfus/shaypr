@@ -136,6 +136,29 @@ mod imp {
             appwindow.init();
             if let Some(settings) = self.obj().app_settings() {
                 super::touchsetup::apply_accent(&appwindow, &settings.string("editor-accent"));
+                let dock = gio::Settings::create_action(&settings, "pen-dock-position");
+                appwindow.add_action(&dock);
+                settings.connect_changed(
+                    Some("pen-dock-position"),
+                    clone!(
+                        #[weak]
+                        appwindow,
+                        move |settings, _| {
+                            appwindow.overlays().place_pen_dock(&settings.string("pen-dock-position"), appwindow.righthanded());
+                        }
+                    ),
+                );
+                appwindow.connect_notify_local(
+                    Some("righthanded"),
+                    clone!(
+                        #[strong]
+                        settings,
+                        move |window, _| {
+                            window.overlays().place_pen_dock(&settings.string("pen-dock-position"), window.righthanded());
+                        }
+                    ),
+                );
+                appwindow.overlays().place_pen_dock(&settings.string("pen-dock-position"), appwindow.righthanded());
                 let shape = gio::SimpleAction::new_stateful(
                     "hold-to-shape", None, &settings.boolean("hold-to-shape").to_variant(),
                 );

@@ -104,6 +104,27 @@ impl RnOverlays {
         glib::Object::new()
     }
 
+    pub(crate) fn place_pen_dock(&self, preference: &str, right_handed: bool) {
+        let picker = self.penpicker();
+        let (horizontal, vertical) = match preference {
+            "bottom-center" => (gtk4::Align::Center, gtk4::Align::End),
+            "top-left" => (gtk4::Align::Start, gtk4::Align::Start),
+            "top-right" => (gtk4::Align::End, gtk4::Align::Start),
+            _ if right_handed => (gtk4::Align::Start, gtk4::Align::End),
+            _ => (gtk4::Align::End, gtk4::Align::End),
+        };
+        let horizontal = match (horizontal, picker.direction()) {
+            (gtk4::Align::Start, gtk4::TextDirection::Rtl) => gtk4::Align::End,
+            (gtk4::Align::End, gtk4::TextDirection::Rtl) => gtk4::Align::Start,
+            _ => horizontal,
+        };
+        picker.set_halign(horizontal);
+        picker.set_valign(vertical);
+        picker.set_margin_top(16);
+        picker.set_margin_start(18);
+        picker.set_margin_end(18);
+    }
+
     pub(crate) fn penpicker(&self) -> RnPenPicker {
         self.imp().penpicker.get()
     }

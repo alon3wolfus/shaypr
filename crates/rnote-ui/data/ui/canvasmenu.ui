@@ -45,6 +45,29 @@
             <attribute name="toggle" />
             <attribute name="action">win.allow-multitouch</attribute>
           </item>
+          <submenu>
+            <attribute name="label" translatable="yes">Pen Dock Position</attribute>
+            <item>
+              <attribute name="label" translatable="yes">Opposite Writing Hand</attribute>
+              <attribute name="action">win.pen-dock-position</attribute>
+              <attribute name="target">auto</attribute>
+            </item>
+            <item>
+              <attribute name="label" translatable="yes">Bottom Center</attribute>
+              <attribute name="action">win.pen-dock-position</attribute>
+              <attribute name="target">bottom-center</attribute>
+            </item>
+            <item>
+              <attribute name="label" translatable="yes">Top Left</attribute>
+              <attribute name="action">win.pen-dock-position</attribute>
+              <attribute name="target">top-left</attribute>
+            </item>
+            <item>
+              <attribute name="label" translatable="yes">Top Right</attribute>
+              <attribute name="action">win.pen-dock-position</attribute>
+              <attribute name="target">top-right</attribute>
+            </item>
+          </submenu>
           <item>
             <attribute name="label" translatable="yes">Hold to Snap Shapes</attribute>
             <attribute name="toggle"/>
