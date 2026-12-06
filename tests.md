@@ -1,0 +1,14 @@
+# Shaypr hands-on tests
+
+Use a scratch notebook and a copy of any PDF you annotate. For an input failure, record your writing hand, input device, selected touch mode, and whether the palm or writing tip touched first.
+
+- [ ] **First launch.** Try Skip setup. In a separate fresh profile, set your name and save folder, pick Simple or Advanced, and finish calibration. Check that the calibration surface has room for your whole hand.
+- [ ] **Palm calibration.** Write with your finger or passive stylus while moving and lifting your palm at least twice. Confirm setup reports a separate contact. Try both handedness settings and check that the faint writing region leaves room for your natural grip.
+- [ ] **Palm during writing.** Write a line, rest and shift your palm, lift your finger, then start a new line promptly. Look for a long straight connector, stray ink, delayed new strokes, or canvas movement.
+- [ ] **Multitouch and edge handling.** Switch between Write and Navigate, try panning and zooming, and verify the multitouch preference. While writing, touch the toolbar with another contact. Cross the page boundary and return. Check for an unintended button press or line connecting across the boundary.
+- [ ] **Palette and layout.** Try Auto with both handedness settings. Try Bottom Center and the upper positions. Check reachability and clearance, then try ruled paper, portrait and landscape, sequential pages, and book spreads.
+- [ ] **Hold-to-shape.** Draw and hold a slightly uneven line, circle, oval, rectangle, triangle, and arrow. Check that each shape previews before release, responds to adjustment, and can be undone. Write a few words to check for accidental snapping.
+- [ ] **Notebook library.** Open and save a note from a nested folder. Check the Up control, pin ordering, recents, the current-note marker, and the typed preview. Search for words in a typed note.
+- [ ] **PDF.** Search for text on a later page of a selectable-text PDF. Check that the opened page matches. Annotate three pages and check that all three show ink in an external PDF viewer.
+- [ ] **Visual review.** Check setup and the editor in light and dark mode at your normal display scale. Note any crowded controls or labels you cannot read comfortably.
+- [ ] **Notebook tags.** Enter `School, project` on a notebook card and press Enter. Filter by `#school` or by title plus `#project`. Restart, verify the tags persist, then clear them and press Enter.

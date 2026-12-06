@@ -3,7 +3,7 @@ use adw::prelude::*;
 use futures::StreamExt;
 use gettextrs::gettext;
 use gtk4::{gio, glib, glib::clone};
-use std::{cell::{Cell, RefCell}, collections::HashSet, path::PathBuf, rc::Rc};
+use std::{cell::{Cell, RefCell}, collections::{HashMap, HashSet}, path::PathBuf, rc::Rc};
 
 pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
     let Some(editor) = AdwApplicationWindowExt::content(window) else {
@@ -41,7 +41,7 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
     controls.append(&new);
     body.append(&controls);
     let search = gtk4::SearchEntry::builder()
-        .placeholder_text(gettext("Filter notebooks"))
+        .placeholder_text(gettext("Filter by title or #tag"))
         .build();
     body.append(&search);
     let folder_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
@@ -114,7 +114,16 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
         #[upgrade_or] true,
         move |row| {
             let needle = search.text().trim().to_lowercase();
-            row.child().is_some_and(|card| card.widget_name().to_lowercase().contains(&needle))
+            row.child().is_some_and(|card| {
+                let key = card.widget_name().to_lowercase();
+                needle.split_whitespace().all(|word| {
+                    if word.starts_with('#') {
+                        key.split('\n').skip(1).any(|tag| tag == word)
+                    } else {
+                        key.lines().next().is_some_and(|title| title.contains(word))
+                    }
+                })
+            })
         }
     ));
     search.connect_search_changed(clone!(#[weak] grid, move |_| grid.invalidate_filter()));
@@ -250,12 +259,13 @@ fn refresh_library(
         }
         let current = window.active_tab_canvas().and_then(|canvas| canvas.output_file());
         let mut previews = Vec::new();
+        let saved_tags = settings.as_ref().map(notebook_tags).unwrap_or_default();
         for (path, kind) in entries {
             let Some(name) = path.file_stem() else { continue; };
-            let display = name.to_string_lossy();
+            let display = name.to_string_lossy().into_owned();
+            let tile = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+            tile.set_tooltip_text(path.to_str());
             let card = gtk4::Button::new();
-            card.set_widget_name(&display);
-            card.set_tooltip_text(path.to_str());
             card.add_css_class("shaypr-notebook-card");
             let cover = gtk4::Box::new(gtk4::Orientation::Vertical, 9);
             let glyph = gtk4::Image::from_icon_name("document-edit-symbolic");
@@ -278,6 +288,44 @@ fn refresh_library(
             detail.add_css_class("dim-label");
             cover.append(&detail);
             card.set_child(Some(&cover));
+            tile.append(&card);
+            if let Some(settings) = &settings {
+                let uri = file.uri().to_string();
+                let tags = gtk4::Entry::builder()
+                    .placeholder_text(gettext("Tags, separated by commas"))
+                    .accessible_role(gtk4::AccessibleRole::TextBox)
+                    .build();
+                tags.update_property(&[gtk4::accessible::Property::Label(&gettext("Notebook tags"))]);
+                let current = saved_tags.get(&uri).cloned().unwrap_or_default();
+                tags.set_text(&current.join(", "));
+                set_tag_filter_key(&tile, &display, &current);
+                tags.connect_activate(clone!(
+                    #[weak] tile,
+                    #[weak] grid,
+                    #[strong] settings,
+                    #[strong(rename_to = title)] display,
+                    move |entry| {
+                        let mut stored = notebook_tags(&settings);
+                        let updated = parse_tags(entry.text().as_str());
+                        if updated.is_empty() {
+                            stored.remove(&uri);
+                        } else {
+                            stored.insert(uri.clone(), updated.clone());
+                        }
+                        if let Err(error) = settings.set_value("notebook-tags", &stored.to_variant()) {
+                            tracing::warn!("Could not save notebook tags: {error}");
+                            return;
+                        }
+                        entry.set_text(&updated.join(", "));
+                        set_tag_filter_key(&tile, &title, &updated);
+                        grid.invalidate_filter();
+                    }
+                ));
+                tags.set_tooltip_text(Some(&gettext("Press Enter to save tags")));
+                tile.append(&tags);
+            } else {
+                tile.set_widget_name(&display);
+            }
             let preview = gtk4::Label::builder()
                 .xalign(0.0)
                 .wrap(true)
@@ -294,7 +342,7 @@ fn refresh_library(
                     window.open_file_w_dialogs(file, None, true).await;
                 });
             }));
-            grid.append(&card);
+            grid.append(&tile);
         }
         let stack = stack.downgrade();
         for (file, preview) in previews {
@@ -317,4 +365,36 @@ fn refresh_library(
             }
         }
     });
+}
+
+fn notebook_tags(settings: &gio::Settings) -> HashMap<String, Vec<String>> {
+    settings.value("notebook-tags").get().unwrap_or_default()
+}
+
+fn parse_tags(input: &str) -> Vec<String> {
+    let mut tags: Vec<_> = input
+        .split(',')
+        .map(|tag| tag.trim().trim_start_matches('#').trim().to_lowercase())
+        .filter(|tag| !tag.is_empty() && !tag.chars().any(char::is_whitespace))
+        .collect();
+    tags.sort_unstable();
+    tags.dedup();
+    tags
+}
+
+fn set_tag_filter_key(card: &gtk4::Box, title: &str, tags: &[String]) {
+    let key = tags.iter().fold(title.to_owned(), |mut key, tag| {
+        key.push_str("\n#");
+        key.push_str(tag);
+        key
+    });
+    card.set_widget_name(&key);
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn normalizes_local_tags() {
+        assert_eq!(super::parse_tags(" #School, work, SCHOOL, , two words "), ["school", "work"]);
+    }
 }
