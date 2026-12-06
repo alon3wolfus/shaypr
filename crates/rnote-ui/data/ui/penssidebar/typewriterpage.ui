@@ -184,6 +184,10 @@
         <attribute name="label" translatable="yes">Toggle Current Checklist Item</attribute>
         <attribute name="action">win.toggle-checklist-item</attribute>
       </item>
+      <item>
+        <attribute name="label" translatable="yes">Insert Table…</attribute>
+        <attribute name="action">win.insert-table</attribute>
+      </item>
     </section>
   </menu>
 </interface>

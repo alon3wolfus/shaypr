@@ -3,6 +3,7 @@ mod actions;
 mod appsettings;
 mod docscan;
 mod imp;
+mod table;
 
 // Imports
 use crate::{

@@ -39,6 +39,11 @@ impl RnAppWindow {
             glib::spawn_future_local(super::docscan::open(appwindow));
         }));
         self.add_action(&scan);
+        let insert_table = gio::SimpleAction::new("insert-table", None);
+        insert_table.connect_activate(clone!(#[weak(rename_to = appwindow)] self, move |_, _| {
+            super::table::show(&appwindow);
+        }));
+        self.add_action(&insert_table);
         let action_fullscreen = gio::PropertyAction::new("fullscreen", self, "fullscreened");
         self.add_action(&action_fullscreen);
         let action_open_settings = gio::SimpleAction::new("open-settings", None);
