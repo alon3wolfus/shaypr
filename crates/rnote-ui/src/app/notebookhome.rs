@@ -272,6 +272,14 @@ fn refresh_library(
             glyph.set_halign(gtk4::Align::Start);
             glyph.set_pixel_size(28);
             cover.append(&glyph);
+            let thumbnail = gtk4::Picture::builder()
+                .height_request(110)
+                .width_request(96)
+                .can_shrink(true)
+                .content_fit(gtk4::ContentFit::Contain)
+                .visible(false)
+                .build();
+            cover.append(&thumbnail);
             let title = gtk4::Label::new(Some(&display));
             title.add_css_class("shaypr-card-title");
             title.set_xalign(0.0);
@@ -334,7 +342,7 @@ fn refresh_library(
                 .visible(false)
                 .build();
             cover.append(&preview);
-            previews.push((file.clone(), preview.downgrade()));
+            previews.push((file.clone(), preview.downgrade(), thumbnail.downgrade(), glyph.downgrade()));
             card.connect_clicked(clone!(#[weak] window, #[weak] stack, move |_| {
                 let file = file.clone();
                 stack.set_visible_child_name("editor");
@@ -345,7 +353,7 @@ fn refresh_library(
             grid.append(&tile);
         }
         let stack = stack.downgrade();
-        for (file, preview) in previews {
+        for (file, preview, thumbnail, glyph) in previews {
             if revision.get() != generation
                 || stack.upgrade().is_none_or(|stack| stack.visible_child_name().as_deref() != Some("library"))
             {
@@ -362,6 +370,20 @@ fn refresh_library(
                     preview.set_text(snippet.trim_end());
                     preview.set_visible(true);
                 }
+            }
+            let render = {
+                let mut engine = rnote_engine::Engine::default();
+                let _ = engine.load_snapshot(note);
+                engine.generate_thumbnail(256, rnote_engine::engine::export::SelectionExportFormat::Png)
+            };
+            if let Ok(Ok(Some(bytes))) = render.await
+                && revision.get() == generation
+                && let (Some(thumbnail), Some(glyph)) = (thumbnail.upgrade(), glyph.upgrade())
+                && let Ok(texture) = gtk4::gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes))
+            {
+                thumbnail.set_paintable(Some(&texture));
+                thumbnail.set_visible(true);
+                glyph.set_visible(false);
             }
         }
     });

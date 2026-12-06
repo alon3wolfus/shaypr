@@ -17,7 +17,7 @@
 
 - [x] ~~Separate the notebook home from the writing desk and add pinned, recent, and folder views.~~
 - [x] ~~Show the current notebook and a typed text preview in the library.~~
-- [ ] Add handwriting and page thumbnails to notebook previews.
+- [x] ~~Add artwork and handwriting thumbnails to notebook previews.~~
 - [ ] Keep the page prominent with a compact toolbar and consistent Shaypr accents.
 - [x] ~~Prototype hold-to-shape with geometric line and circle fitting, a stationary-tip trigger, and adjustable snapping before release.~~
 
