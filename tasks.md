@@ -8,7 +8,7 @@
 ## Still open from the earlier backlog
 
 - [ ] Verify palm calibration and multitouch on the Latitude.
-- [ ] Preserve original text/OCR and avoid unnecessary growth in annotated PDF exports.
+- [ ] Preserve original text/OCR and avoid unnecessary growth in annotated PDF exports. Baseline: the bundled annotated fixture exports three pages at 4,613,622 bytes with nine extractable words. Imported PDF pages are currently stored as bitmap or SVG strokes, without the original PDF text layer.
 - [x] ~~Profile undo on long PDF documents.~~ An 80-page synthetic PDF took about 2.1 ms in the engine undo call; asynchronous rendering is outside that measurement.
 - [x] ~~Verify that page settings survive save and reopen.~~
 - [x] ~~Add front/back stacking controls for selected objects.~~
