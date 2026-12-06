@@ -16,7 +16,8 @@
 ## Notebook interface and shape tools
 
 - [x] ~~Separate the notebook home from the writing desk and add pinned, recent, and folder views.~~
-- [ ] Design a collapsible notebook browser with clear selected notes and useful previews.
+- [x] ~~Show the current notebook and a typed text preview in the library.~~
+- [ ] Add handwriting and page thumbnails to notebook previews.
 - [ ] Keep the page prominent with a compact toolbar and consistent Shaypr accents.
 - [x] ~~Prototype hold-to-shape with geometric line and circle fitting, a stationary-tip trigger, and adjustable snapping before release.~~
 

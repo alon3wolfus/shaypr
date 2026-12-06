@@ -193,6 +193,8 @@ fn refresh_library(
         } else {
             status.set_text(&format!("{} · {}", gettext("On this device"), entries.len()));
         }
+        let current = window.active_tab_canvas().and_then(|canvas| canvas.output_file());
+        let mut previews = Vec::new();
         for (path, kind) in entries {
             let Some(name) = path.file_stem() else { continue; };
             let display = name.to_string_lossy();
@@ -210,12 +212,26 @@ fn refresh_library(
             title.set_xalign(0.0);
             title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
             cover.append(&title);
+            let file = gio::File::for_path(path);
+            let kind = if current.as_ref().is_some_and(|current| current.equal(&file)) {
+                gettext("Current notebook")
+            } else {
+                kind
+            };
             let detail = gtk4::Label::new(Some(&kind));
             detail.set_xalign(0.0);
             detail.add_css_class("dim-label");
             cover.append(&detail);
             card.set_child(Some(&cover));
-            let file = gio::File::for_path(path);
+            let preview = gtk4::Label::builder()
+                .xalign(0.0)
+                .wrap(true)
+                .lines(2)
+                .ellipsize(gtk4::pango::EllipsizeMode::End)
+                .visible(false)
+                .build();
+            cover.append(&preview);
+            previews.push((file.clone(), preview.downgrade()));
             card.connect_clicked(clone!(#[weak] window, #[weak] stack, move |_| {
                 let file = file.clone();
                 stack.set_visible_child_name("editor");
@@ -224,6 +240,26 @@ fn refresh_library(
                 });
             }));
             grid.append(&card);
+        }
+        let stack = stack.downgrade();
+        for (file, preview) in previews {
+            if revision.get() != generation
+                || stack.upgrade().is_none_or(|stack| stack.visible_child_name().as_deref() != Some("library"))
+            {
+                break;
+            }
+            let Ok((bytes, _)) = file.load_bytes_future().await else { continue; };
+            let Ok(note) = rnote_engine::engine::EngineSnapshot::load_from_rnote_bytes(bytes.to_vec()).await else { continue; };
+            if let Some(preview) = preview.upgrade()
+                && revision.get() == generation
+            {
+                let text = note.typed_text();
+                let snippet: String = text.split_whitespace().flat_map(|word| word.chars().chain([' '])).take(160).collect();
+                if !snippet.is_empty() {
+                    preview.set_text(snippet.trim_end());
+                    preview.set_visible(true);
+                }
+            }
         }
     });
 }

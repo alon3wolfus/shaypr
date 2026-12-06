@@ -47,10 +47,15 @@ impl Default for EngineSnapshot {
 
 impl EngineSnapshot {
     pub fn searchable_typed_text(&self) -> String {
+        self.typed_text().to_lowercase()
+    }
+
+    /// Returns typed text with its original capitalization.
+    pub fn typed_text(&self) -> String {
         self.stroke_components.values().filter_map(|stroke| match stroke.as_ref() {
             Stroke::TextStroke(text) => Some(text.text.as_str()),
             _ => None,
-        }).collect::<Vec<_>>().join("\n").to_lowercase()
+        }).collect::<Vec<_>>().join("\n")
     }
 
     /// Loads a snapshot from the bytes of a .rnote file.
