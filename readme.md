@@ -8,7 +8,7 @@ See [tasks.md](tasks.md) for the implementation checklist and [tests.md](tests.m
 | --- | --- |
 | Editable Shaypr notes and autosave | `.rnote` |
 | Editable handwriting interchange with Xournal++ | `.xopp` |
-| Page documents and annotated PDF export | `.pdf` |
+| Page documents, individual page export, and annotated PDFs | `.pdf` |
 | Typed text interchange | `.md` |
 
 Use `.rnote` when you need to reopen a Shaypr note with all native editing features. Use Export Document and choose Xournal++ for an editable copy for another handwriting app. A two-page handwriting fixture exported with 601 strokes and reopened successfully through Shaypr's XOPP importer. Folded text bodies are stored in the native note. Notebook links are stored in the local profile. Xournal++ stores PDF backgrounds as references, so include the original PDF when sharing a referenced background. [Xournal++ file format](https://github.com/xournalpp/xournalpp#file-format) · [Xournal++ PDF workflow](https://xournalpp.github.io/guide/pdfs/)

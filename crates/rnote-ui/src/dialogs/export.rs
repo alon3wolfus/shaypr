@@ -808,6 +808,11 @@ fn create_filedialog_export_doc_pages(
     // We always need to be able to select folders
     filter.add_mime_type("inode/directory");
     match doc_pages_export_prefs.export_format {
+        DocPagesExportFormat::Pdf => {
+            filter.add_mime_type("application/pdf");
+            filter.add_suffix("pdf");
+            filter.set_name(Some(&gettext("PDF")));
+        }
         DocPagesExportFormat::Svg => {
             if cfg!(target_os = "windows") {
                 filter.add_pattern("*.svg");

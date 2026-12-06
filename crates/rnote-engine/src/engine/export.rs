@@ -127,6 +127,8 @@ pub enum DocPagesExportFormat {
     Png,
     #[serde(rename = "jpeg")]
     Jpeg,
+    #[serde(rename = "pdf")]
+    Pdf,
 }
 
 impl Default for DocPagesExportFormat {
@@ -154,6 +156,7 @@ impl DocPagesExportFormat {
             Self::Svg => String::from("svg"),
             Self::Png => String::from("png"),
             Self::Jpeg => String::from("jpg"),
+            Self::Pdf => String::from("pdf"),
         }
     }
 }
@@ -710,6 +713,7 @@ impl Engine {
             .unwrap_or(self.config.read().export_prefs.doc_pages_export_prefs);
 
         match doc_pages_export_prefs.export_format {
+            DocPagesExportFormat::Pdf => self.export_doc_pages_as_pdfs(doc_pages_export_prefs),
             DocPagesExportFormat::Svg => {
                 self.export_doc_pages_as_svgs_bytes(doc_pages_export_prefs_override)
             }
@@ -717,6 +721,36 @@ impl Engine {
                 self.export_doc_pages_as_bitmap_bytes(doc_pages_export_prefs_override)
             }
         }
+    }
+
+    /// Export each page as a standalone PDF.
+    fn export_doc_pages_as_pdfs(
+        &self,
+        prefs: DocPagesExportPrefs,
+    ) -> oneshot::Receiver<anyhow::Result<Vec<Vec<u8>>>> {
+        let (sender, receiver) = oneshot::channel();
+        let pages = self.extract_pages_content(prefs.page_order);
+        rayon::spawn(move || {
+            let result = pages.into_par_iter().map(|page| {
+                let bounds = page.bounds().context("PDF page has no bounds")?;
+                let size = bounds.extents();
+                let surface = cairo::PdfSurface::for_stream(size.x, size.y, Vec::<u8>::new())?;
+                {
+                    let context = cairo::Context::new(&surface)?;
+                    context.translate(-bounds.mins.x, -bounds.mins.y);
+                    page.draw_to_cairo(
+                        &context, prefs.with_background, prefs.with_pattern, prefs.optimize_printing,
+                        DocPagesExportPrefs::MARGIN, Engine::STROKE_EXPORT_IMAGE_SCALE,
+                    )?;
+                    context.show_page()?;
+                }
+                let stream = surface.finish_output_stream()
+                    .map_err(|error| anyhow::anyhow!("Finishing page PDF: {error:?}"))?;
+                Ok(*stream.downcast::<Vec<u8>>().map_err(|_| anyhow::anyhow!("Reading page PDF"))?)
+            }).collect();
+            let _ = sender.send(result);
+        });
+        receiver
     }
 
     /// Export the document as Svg.
@@ -784,7 +818,7 @@ impl Engine {
         rayon::spawn(move || {
             let result = || -> Result<Vec<Vec<u8>>, anyhow::Error> {
                 let image_format = match doc_pages_export_prefs.export_format {
-                    DocPagesExportFormat::Svg => {
+                    DocPagesExportFormat::Svg | DocPagesExportFormat::Pdf => {
                         return Err(anyhow::anyhow!(
                             "Extracting bitmap image format from doc pages export prefs failed, not set to a bitmap format."
                         ));
@@ -1066,6 +1100,16 @@ mod pdf_export_tests {
             let mut stroke = engine.begin_touch_brush(start, now, false).unwrap();
             stroke.update(end, now);
             let _ = engine.commit_touch_brush(stroke, Some(end), now);
+        }
+
+        let page_files = futures::executor::block_on(engine.export_doc_pages(Some(DocPagesExportPrefs {
+            export_format: DocPagesExportFormat::Pdf,
+            ..DocPagesExportPrefs::default()
+        }))).unwrap().unwrap();
+        assert_eq!(page_files.len(), 3);
+        for bytes in page_files {
+            let page = hayro::hayro_syntax::Pdf::new(Arc::new(bytes)).unwrap();
+            assert_eq!(page.pages().len(), 1);
         }
 
         let exported = futures::executor::block_on(engine.export_doc(

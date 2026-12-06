@@ -6,6 +6,7 @@
 - [x] ~~Test the polish and touch changes, push them, and reopen with a clean first-run profile.~~
 
 - [x] ~~Compare open file formats and verify an editable Xournal++ round trip.~~ Use PDF for page documents, XOPP for handwriting interchange, and the native file for Shaypr editing state.
+- [x] ~~Export each document page as its own .pdf file.~~
 
 ## Still open from the earlier backlog
 

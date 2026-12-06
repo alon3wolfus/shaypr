@@ -346,6 +346,7 @@ are cut into pages</property>
                                       <item translatable="yes">Svg</item>
                                       <item translatable="yes">Png</item>
                                       <item translatable="yes">Jpeg</item>
+                                      <item translatable="yes">PDF</item>
                                     </items>
                                   </object>
                                 </property>
