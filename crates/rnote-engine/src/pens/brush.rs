@@ -428,16 +428,19 @@ impl HeldShape {
         let radius = (size.x + size.y) * 0.25;
         let center = (min + max) * 0.5;
         let handle_radius = (last.pos - center).norm();
+        if size.x.min(size.y) * zoom >= 14.0
+            && length <= (size.x.min(size.y) * 0.32).max(8.0 / zoom)
+            && path_length >= (size.x + size.y) * 1.45
+            && let Some(vertices) = fit_closed_polygon(samples, (size.norm() * 0.065).max(3.5 / zoom))
+        {
+            return Some(Self::Polygon { center, vertices, handle_radius });
+        }
+
         if samples.len() < 7 || size.x.min(size.y) * zoom < 18.0
             || length > radius * 0.95 || path_length < 4.2 * radius
         {
             return None;
         }
-
-        if let Some(vertices) = fit_closed_polygon(samples, size.norm() * 0.055) {
-            return Some(Self::Polygon { center, vertices, handle_radius });
-        }
-
         let mut axes = size * 0.5;
         let error = samples.iter().map(|point| {
             ((point.pos - center).component_div(&axes).norm() - 1.0).abs()
@@ -498,7 +501,7 @@ fn fit_arrow(samples: &[Element], zoom: f64) -> Option<HeldShape> {
     })?;
     let shaft = tip.pos - start.pos;
     let length = shaft.norm();
-    if tip_index < 2 || samples.len().saturating_sub(tip_index) < 5 || length * zoom < 48.0 {
+    if tip_index < 1 || samples.len().saturating_sub(tip_index) < 3 || length * zoom < 36.0 {
         return None;
     }
     let forward = shaft / length;
@@ -511,11 +514,10 @@ fn fit_arrow(samples: &[Element], zoom: f64) -> Option<HeldShape> {
     let end = handle - tip.pos;
     let back = -end.dot(&forward);
     let lateral = end.dot(&side);
-    if !(length * 0.10..=length * 0.45).contains(&back) || lateral.abs() < back * 0.25 {
+    if !(length * 0.10..=length * 0.45).contains(&back) || lateral.abs() < back * 0.20 {
         return None;
     }
     let mut opposite_arm = false;
-    let mut returned_to_tip = false;
     for point in &samples[tip_index + 1..] {
         let offset = point.pos - tip.pos;
         let depth = -offset.dot(&forward);
@@ -526,11 +528,8 @@ fn fit_arrow(samples: &[Element], zoom: f64) -> Option<HeldShape> {
         if depth >= back * 0.45 && span * lateral < -back * back * 0.1 {
             opposite_arm = true;
         }
-        if opposite_arm && offset.norm() < back * 0.32 {
-            returned_to_tip = true;
-        }
     }
-    returned_to_tip.then_some(HeldShape::Arrow { start, tip: tip.pos, handle, head_ratio: back / length })
+    opposite_arm.then_some(HeldShape::Arrow { start, tip: tip.pos, handle, head_ratio: back / length })
 }
 
 fn fit_closed_polygon(samples: &[Element], tolerance: f64) -> Option<Vec<na::Vector2<f64>>> {
@@ -539,7 +538,9 @@ fn fit_closed_polygon(samples: &[Element], tolerance: f64) -> Option<Vec<na::Vec
         (a.pos - start).norm_squared().total_cmp(&(b.pos - start).norm_squared())
     })?.0;
     let mut points: Vec<_> = samples.iter().map(|sample| sample.pos).collect();
-    *points.last_mut()? = start;
+    if *points.last()? != start {
+        points.push(start);
+    }
     let mut corners = vec![start];
     simplify_edges(&points[..=split], tolerance, &mut corners)?;
     simplify_edges(&points[split..], tolerance, &mut corners)?;
@@ -547,7 +548,7 @@ fn fit_closed_polygon(samples: &[Element], tolerance: f64) -> Option<Vec<na::Vec
     if corners.len() >= 4 {
         let before = corners[0] - *corners.last()?;
         let after = corners[1] - corners[0];
-        if before.normalize().dot(&after.normalize()) > 0.94 {
+        if before.normalize().dot(&after.normalize()) > 0.87 {
             corners.remove(0);
         }
     }
@@ -817,6 +818,28 @@ mod tests {
             Element::new(na::vector![55.0 * angle.cos(), 25.0 * angle.sin()], Element::PRESSURE_DEFAULT)
         }).collect();
         assert!(matches!(HeldShape::fit(&ellipse, 1.0), Some(HeldShape::Ellipse { axes, .. }) if axes.x > 2.0 * axes.y));
+    }
+
+    #[test]
+    fn sparse_touch_outlines_snap_and_commit() {
+        let now = Instant::now();
+        let cases: &[(&[(f64, f64)], usize)] = &[
+            (&[(40., 40.), (125., 44.), (117., 89.), (43., 95.), (41., 47.)], 4),
+            (&[(40., 40.), (110., 46.), (67., 106.), (42., 46.)], 3),
+            (&[(40., 60.), (120., 60.), (102., 49.), (101., 72.)], 4),
+        ];
+        for (points, segments) in cases {
+            let samples = points.iter().map(|&(x, y)| Element::new(na::vector![x, y], 0.5)).collect::<Vec<_>>();
+            let mut engine = Engine::default();
+            let mut stroke = engine.begin_touch_brush(samples[0], now, true).unwrap();
+            for &sample in &samples[1..] {
+                stroke.update(sample, now);
+            }
+            assert!(stroke.snap_held_shape(1.0), "{points:?}");
+            assert_eq!(stroke.stroke.path.segments.len(), *segments);
+            let _ = engine.commit_touch_brush(stroke, None, now);
+            assert_eq!(engine.store.stroke_keys_as_rendered().len(), 1);
+        }
     }
 
     #[test]

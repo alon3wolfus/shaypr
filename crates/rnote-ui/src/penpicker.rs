@@ -17,6 +17,8 @@ mod imp {
         #[template_child]
         pub(crate) tools_box: TemplateChild<gtk4::Box>,
         #[template_child]
+        pub(crate) size_toggle: TemplateChild<ToggleButton>,
+        #[template_child]
         pub(crate) brush_toggle: TemplateChild<ToggleButton>,
         #[template_child]
         pub(crate) highlighter_toggle: TemplateChild<ToggleButton>,
@@ -116,15 +118,42 @@ impl RnPenPicker {
         self.imp().redo_button.get()
     }
 
+    pub(crate) fn size_controls_open(&self) -> bool {
+        self.imp().size_toggle.is_active()
+    }
+
     pub(crate) fn set_advanced_tools_visible(&self, advanced: bool) {
         let imp = self.imp();
-        imp.tools_box.set_width_request(if advanced { 350 } else { 180 });
+        imp.tools_box.set_width_request(if advanced { 350 } else { 206 });
+        let mode_class = "shaypr-labelled-tools";
+        if self.has_css_class(mode_class) != !advanced {
+            if advanced {
+                self.remove_css_class(mode_class);
+            } else {
+                self.add_css_class(mode_class);
+            }
+            for (button, icon, label) in [
+                (&imp.brush_toggle, "pen-brush-symbolic", gettext("Pen")),
+                (&imp.highlighter_toggle, "pen-brush-style-marker-symbolic", gettext("Marker")),
+                (&imp.eraser_toggle, "pen-eraser-symbolic", gettext("Erase")),
+            ] {
+                if advanced {
+                    button.set_icon_name(icon);
+                } else {
+                    let face = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+                    face.append(&gtk4::Image::from_icon_name(icon));
+                    face.append(&gtk4::Label::new(Some(&label)));
+                    button.set_child(Some(&face));
+                }
+            }
+        }
         let brush_label = if advanced {
             gettext("Brush")
         } else {
             gettext("Pen")
         };
         imp.brush_toggle.set_tooltip_text(Some(&brush_label));
+        imp.size_toggle.set_visible(!advanced);
         imp.highlighter_toggle.set_visible(!advanced);
         imp.shaper_toggle.set_visible(advanced);
         imp.typewriter_toggle.set_visible(advanced);
@@ -135,6 +164,9 @@ impl RnPenPicker {
     pub(crate) fn init(&self, appwindow: &RnAppWindow) {
         let imp = self.imp();
 
+        imp.size_toggle.connect_toggled(clone!(#[weak] appwindow, move |_| {
+            appwindow.refresh_toolbar();
+        }));
         imp.brush_toggle.connect_toggled(clone!(
             #[weak]
             appwindow,

@@ -91,6 +91,13 @@
       </object>
     </child>
     <child>
+      <object class="GtkToggleButton" id="size_toggle">
+        <property name="label" translatable="yes">Size</property>
+        <property name="tooltip-text" translatable="yes">Show pen and eraser sizes</property>
+        <style><class name="flat"/></style>
+      </object>
+    </child>
+    <child>
       <object class="GtkSeparator"></object>
     </child>
     <child>

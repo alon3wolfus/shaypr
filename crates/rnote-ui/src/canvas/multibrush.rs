@@ -104,7 +104,7 @@ impl RnCanvas {
                 if let Some(element) = element
                     && let Some(stroke) = self.imp().multi_brush.borrow_mut().strokes.get_mut(&sequence)
                 {
-                    if (element.pos - stroke.last_position.pos).norm() * zoom >= 3.0 {
+                    if (element.pos - stroke.last_position.pos).norm() * zoom >= 6.0 {
                         stroke.last_motion = now;
                         stroke.last_position = element;
                         stroke.checked = false;

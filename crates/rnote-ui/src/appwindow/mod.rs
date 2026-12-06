@@ -1029,7 +1029,7 @@ impl RnAppWindow {
         self.refresh_toolbar();
     }
 
-    fn refresh_toolbar(&self) {
+    pub(crate) fn refresh_toolbar(&self) {
         let advanced = self.advanced_toolbar();
         let focus_mode = self.focus_mode();
         let pen_style = self.pen_style();
@@ -1051,7 +1051,8 @@ impl RnAppWindow {
         picker.set_visible(!focus_mode);
         overlays.colorpicker().set_visible(advanced && !focus_mode);
         overlays.sidebar_box().set_visible(
-            !focus_mode && (advanced || matches!(pen_style, PenStyle::Brush | PenStyle::Eraser)),
+            !focus_mode && (advanced || (picker.size_controls_open()
+                && matches!(pen_style, PenStyle::Brush | PenStyle::Eraser))),
         );
         sidebar.brush_page().set_advanced_controls_visible(advanced);
         sidebar.eraser_page().set_advanced_controls_visible(advanced);
