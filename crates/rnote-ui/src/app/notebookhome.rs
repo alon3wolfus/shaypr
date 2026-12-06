@@ -472,6 +472,18 @@ fn notebook_links_button(
                         }
                     });
                 }
+                if extension == "pdf" {
+                    let target = target.clone();
+                    let preview = preview.downgrade();
+                    glib::spawn_future_local(async move {
+                        if let Some(bytes) = read_pdf_thumbnail(&target).await
+                            && let Some(preview) = preview.upgrade()
+                            && let Ok(texture) = gtk4::gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes))
+                        {
+                            preview.set_paintable(Some(&texture));
+                        }
+                    });
+                }
                 row.append(&preview);
                 let open = gtk4::Button::with_label(&name.to_string_lossy());
                 open.set_hexpand(true);
@@ -552,6 +564,43 @@ fn notebook_links_button(
         }
     ));
     button
+}
+
+async fn read_pdf_thumbnail(file: &gio::File) -> Option<Vec<u8>> {
+    use futures::AsyncReadExt;
+    const MAX_PREVIEW_BYTES: u64 = 32 * 1024 * 1024;
+    let mut bytes = Vec::new();
+    async_fs::File::open(file.path()?).await.ok()?
+        .take(MAX_PREVIEW_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .await.ok()?;
+    if bytes.len() as u64 > MAX_PREVIEW_BYTES {
+        return None;
+    }
+    let (send, receive) = futures::channel::oneshot::channel();
+    rayon::spawn(move || {
+        let _ = send.send(render_pdf_thumbnail(bytes));
+    });
+    receive.await.ok().flatten()
+}
+
+fn render_pdf_thumbnail(bytes: Vec<u8>) -> Option<Vec<u8>> {
+    let pdf = hayro::hayro_syntax::Pdf::new(std::sync::Arc::new(bytes)).ok()?;
+    let page = pdf.pages().first()?;
+    let (width, height) = page.render_dimensions();
+    let longest = width.max(height);
+    if !longest.is_finite() || longest <= 0.0 {
+        return None;
+    }
+    let scale = 56.0 / longest;
+    let settings = hayro::RenderSettings {
+        x_scale: scale,
+        y_scale: scale,
+        width: Some((width * scale).ceil().max(1.0) as u16),
+        height: Some((height * scale).ceil().max(1.0) as u16),
+        ..Default::default()
+    };
+    hayro::render(page, &Default::default(), &settings).into_png().ok()
 }
 
 fn notebook_tags(settings: &gio::Settings) -> HashMap<String, Vec<String>> {
@@ -674,6 +723,18 @@ fn install_saved_searches(body: &gtk4::Box, search: &gtk4::SearchEntry, settings
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn renders_a_bundled_pdf_to_a_bounded_thumbnail() {
+        let pdf = include_bytes!("../../../../misc/screenshots-pages/example-lorem-ispum.pdf");
+        let png = super::render_pdf_thumbnail(pdf.to_vec()).expect("fixture has a first page");
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+        let width = u32::from_be_bytes(png[16..20].try_into().unwrap());
+        let height = u32::from_be_bytes(png[20..24].try_into().unwrap());
+        assert!((1..=57).contains(&width));
+        assert!((1..=57).contains(&height));
+        assert!(super::render_pdf_thumbnail(Vec::new()).is_none());
+    }
+
     #[test]
     fn combines_saved_search_terms() {
         let note = "biology study\ndate:2026-12-06\n#school\nhas:photo";
