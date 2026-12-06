@@ -30,6 +30,8 @@ pub struct BitmapImage {
     pub image: Image,
     #[serde(rename = "rectangle")]
     pub rectangle: Rectangle,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) pdf_origin: Option<crate::engine::pdf_overlay::PdfOrigin>,
 }
 
 impl Default for BitmapImage {
@@ -37,6 +39,7 @@ impl Default for BitmapImage {
         Self {
             image: Image::default(),
             rectangle: Rectangle::default(),
+            pdf_origin: None,
         }
     }
 }
@@ -124,7 +127,7 @@ impl BitmapImage {
             cuboid: p2d::shape::Cuboid::new(size * 0.5),
             transform,
         };
-        Ok(Self { image, rectangle })
+        Ok(Self { image, rectangle, pdf_origin: None })
     }
 
     pub fn from_pdf_bytes(

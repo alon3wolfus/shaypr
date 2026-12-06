@@ -33,6 +33,8 @@ pub struct VectorImage {
     pub intrinsic_size: na::Vector2<f64>,
     #[serde(rename = "rectangle")]
     pub rectangle: Rectangle,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) pdf_origin: Option<crate::engine::pdf_overlay::PdfOrigin>,
 }
 
 impl Default for VectorImage {
@@ -41,6 +43,7 @@ impl Default for VectorImage {
             svg_data: String::default(),
             intrinsic_size: na::Vector2::zeros(),
             rectangle: Rectangle::default(),
+            pdf_origin: None,
         }
     }
 }
@@ -201,6 +204,7 @@ impl VectorImage {
             svg_data,
             intrinsic_size,
             rectangle,
+            pdf_origin: None,
         })
     }
 

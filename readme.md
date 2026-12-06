@@ -1,6 +1,19 @@
-# Scriptum planning notes
+# Shaypr
 
-See [TODO.md](TODO.md) for the implementation checklist and progress.
+See [tasks.md](tasks.md) for the implementation checklist and [tests.md](tests.md) for hands-on verification.
+
+## Shaypr file formats
+
+| Use | Extension |
+| --- | --- |
+| Editable Shaypr notes and autosave | `.rnote` |
+| Editable handwriting interchange with Xournal++ | `.xopp` |
+| Page documents and annotated PDF export | `.pdf` |
+| Typed text interchange | `.md` |
+
+Use `.rnote` when you need to reopen a Shaypr note with all native editing features. Use Export Document and choose Xournal++ for an editable copy for another handwriting app. A two-page handwriting fixture exported with 601 strokes and reopened successfully through Shaypr's XOPP importer. Folded text bodies are stored in the native note. Notebook links are stored in the local profile. Xournal++ stores PDF backgrounds as references, so include the original PDF when sharing a referenced background. [Xournal++ file format](https://github.com/xournalpp/xournalpp#file-format) · [Xournal++ PDF workflow](https://xournalpp.github.io/guide/pdfs/)
+
+To preserve a PDF’s selectable text or existing OCR, import all its pages, annotate them, and choose **Export Annotations onto Original PDF**. Select the matching original and save a new `.pdf`. This workflow supports unrotated, unencrypted source pages imported by the current build.
 
 ## Rnote
 

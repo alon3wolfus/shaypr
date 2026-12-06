@@ -427,7 +427,7 @@ impl Stroke {
         };
         let image = Image::try_from_encoded_bytes(&bytes)?;
 
-        Ok(Stroke::BitmapImage(BitmapImage { image, rectangle }))
+        Ok(Stroke::BitmapImage(BitmapImage { image, rectangle, pdf_origin: None }))
     }
 
     pub fn from_xopptext(

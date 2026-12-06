@@ -44,6 +44,11 @@ impl RnAppWindow {
             super::table::show(&appwindow);
         }));
         self.add_action(&insert_table);
+        let original_pdf = gio::SimpleAction::new("export-original-pdf", None);
+        original_pdf.connect_activate(clone!(#[weak(rename_to = appwindow)] self, move |_, _| {
+            glib::spawn_future_local(dialogs::export::dialog_export_over_original_pdf(appwindow));
+        }));
+        self.add_action(&original_pdf);
         let action_fullscreen = gio::PropertyAction::new("fullscreen", self, "fullscreened");
         self.add_action(&action_fullscreen);
         let action_open_settings = gio::SimpleAction::new("open-settings", None);

@@ -282,6 +282,10 @@ impl Engine {
 
         rayon::spawn(move || {
             let result = || -> anyhow::Result<Vec<(Stroke, Option<StrokeLayer>)>> {
+                use sha2::{Digest, Sha256};
+                let digest = Sha256::digest(&bytes).into();
+                let start = page_range.as_ref().map_or(0, |range| range.start);
+                let origin = |index| super::pdf_overlay::PdfOrigin { digest, index: start + index };
                 match pdf_import_prefs.pages_type {
                     PdfImportPagesType::Bitmap => {
                         let bitmapimages = BitmapImage::from_pdf_bytes(
@@ -293,7 +297,11 @@ impl Engine {
                             password,
                         )?
                         .into_iter()
-                        .map(|s| (Stroke::BitmapImage(s), Some(StrokeLayer::Document)))
+                        .enumerate()
+                        .map(|(index, mut page)| {
+                            page.pdf_origin = Some(origin(index));
+                            (Stroke::BitmapImage(page), Some(StrokeLayer::Document))
+                        })
                         .collect::<Vec<(Stroke, Option<StrokeLayer>)>>();
                         Ok(bitmapimages)
                     }
@@ -307,7 +315,11 @@ impl Engine {
                             password,
                         )?
                         .into_iter()
-                        .map(|s| (Stroke::VectorImage(s), Some(StrokeLayer::Document)))
+                        .enumerate()
+                        .map(|(index, mut page)| {
+                            page.pdf_origin = Some(origin(index));
+                            (Stroke::VectorImage(page), Some(StrokeLayer::Document))
+                        })
                         .collect::<Vec<(Stroke, Option<StrokeLayer>)>>();
                         Ok(vectorimages)
                     }

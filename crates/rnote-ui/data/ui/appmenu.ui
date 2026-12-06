@@ -124,6 +124,10 @@
               <attribute name="action">win.export-doc</attribute>
             </item>
             <item>
+              <attribute name="label" translatable="yes">Export Annotations onto Original PDF…</attribute>
+              <attribute name="action">win.export-original-pdf</attribute>
+            </item>
+            <item>
               <attribute name="label" translatable="yes">Export Typed Text as Markdown…</attribute>
               <attribute name="action">win.export-markdown</attribute>
             </item>

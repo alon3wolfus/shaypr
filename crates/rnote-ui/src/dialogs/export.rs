@@ -1374,3 +1374,42 @@ pub(crate) async fn filechooser_export_engine_config(appwindow: &RnAppWindow, ca
         }
     }
 }
+
+
+pub(crate) async fn dialog_export_over_original_pdf(window: crate::RnAppWindow) {
+    let Some(canvas) = window.active_tab_canvas() else { return; };
+    let filter = gtk4::FileFilter::new();
+    filter.add_mime_type("application/pdf");
+    let chooser = gtk4::FileDialog::builder()
+        .title(gettext("Choose the Original PDF"))
+        .default_filter(&filter)
+        .modal(true)
+        .build();
+    let Ok(original) = chooser.open_future(Some(&window)).await else { return; };
+    let result = async {
+        let (source, _) = original.load_bytes_future().await?;
+        let job = canvas.engine_ref().export_over_original_pdf(source.to_vec());
+        let bytes = job.await??;
+        let picker = gtk4::FileDialog::builder()
+            .title(gettext("Save Annotated PDF"))
+            .initial_name("Annotated.pdf")
+            .modal(true)
+            .build();
+        picker.set_initial_folder(original.parent().as_ref());
+        let Ok(output) = picker.save_future(Some(&window)).await else { return Ok::<_, anyhow::Error>(()); };
+        if !output.basename().and_then(|name| name.extension().map(|ext| ext.eq_ignore_ascii_case("pdf"))).unwrap_or(false) {
+            anyhow::bail!("Use a new filename ending in .pdf");
+        }
+        let stream = output.create_future(gio::FileCreateFlags::NONE, glib::Priority::DEFAULT).await?;
+        let (_, _, error) = stream.write_all_future(bytes, glib::Priority::DEFAULT).await
+            .map_err(|(_, error)| error)?;
+        if let Some(error) = error {
+            return Err(error.into());
+        }
+        stream.close_future(glib::Priority::DEFAULT).await?;
+        Ok(())
+    }.await;
+    if let Err(error) = result {
+        window.overlays().dispatch_toast_error(&format!("{} {error}", gettext("Could not export over the original PDF.")));
+    }
+}

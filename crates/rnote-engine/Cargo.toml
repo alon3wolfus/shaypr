@@ -59,6 +59,8 @@ usvg = { workspace = true }
 xmlwriter = { workspace = true }
 # the long-term plan is to remove the gtk4 dependency entirely after switching to another renderer.
 gtk4 = { workspace = true, optional = true }
+lopdf = { version = "0.48", default-features = false }
+sha2 = "0.11"
 
 [dev-dependencies]
 approx = { workspace = true }

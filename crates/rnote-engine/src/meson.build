@@ -13,6 +13,7 @@ rnote_engine_sources = files(
     'engine/export.rs',
     'engine/import.rs',
     'engine/mod.rs',
+    'engine/pdf_overlay.rs',
     'engine/rendering.rs',
     'engine/snapshot.rs',
     'engine/strokecontent.rs',

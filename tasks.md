@@ -5,10 +5,12 @@
 - [x] ~~Add optional display name, default save folder, and Skip setup.~~
 - [x] ~~Test the polish and touch changes, push them, and reopen with a clean first-run profile.~~
 
+- [x] ~~Compare open file formats and verify an editable Xournal++ round trip.~~ Use PDF for page documents, XOPP for handwriting interchange, and the native file for Shaypr editing state.
+
 ## Still open from the earlier backlog
 
 - [ ] Verify palm calibration and multitouch on the Latitude.
-- [ ] Preserve original text/OCR and avoid unnecessary growth in annotated PDF exports. Baseline: the bundled annotated fixture exports three pages at 4,613,622 bytes with nine extractable words. Imported PDF pages are currently stored as bitmap or SVG strokes, without the original PDF text layer.
+- [x] ~~Preserve source text and existing OCR when exporting ink onto a matching original PDF.~~ The dedicated export uses original page contents and adds a separate annotation layer. It requires a full import made with a current build, the matching original PDF, and unrotated, unencrypted pages.
 - [x] ~~Profile undo on long PDF documents.~~ An 80-page synthetic PDF took about 2.1 ms in the engine undo call; asynchronous rendering is outside that measurement.
 - [x] ~~Verify that page settings survive save and reopen.~~
 - [x] ~~Add front/back stacking controls for selected objects.~~
