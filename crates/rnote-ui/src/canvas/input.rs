@@ -404,7 +404,7 @@ impl RnCanvas {
                 if route == TouchRoute::Ink(TouchMode::Single)
                     && matches!(phase, TouchPhase::End | TouchPhase::Cancel)
                 {
-                    let idle = Duration::from_millis(650);
+                    let idle = Duration::from_millis(250);
                     let deadline = Instant::now() + idle;
                     canvas.imp().writing_idle_deadline.set(Some(deadline));
                     glib::timeout_add_local_once(idle, clone!(
