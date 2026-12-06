@@ -1039,6 +1039,7 @@ impl RnAppWindow {
 
         self.main_header().set_advanced_toolbar_label(advanced);
         picker.set_advanced_tools_visible(advanced);
+        sidebar.sidebar_stack().set_vhomogeneous(advanced);
         let size_rail = overlays.sidebar_scroller();
         size_rail.set_min_content_height(if advanced { 240 } else { -1 });
         size_rail.set_vexpand(advanced);

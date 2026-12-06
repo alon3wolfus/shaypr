@@ -22,6 +22,7 @@
 - [x] ~~Show the current notebook and a typed text preview in the library.~~
 - [x] ~~Add artwork and handwriting thumbnails to notebook previews.~~
 - [x] ~~Compact the Simple writing controls and use the Shaypr accent for active tools.~~
+- [x] ~~Keep the file browser collapsed on fresh profiles and size the Simple rail to the active tool.~~
 - [x] ~~Prototype hold-to-shape with geometric line and circle fitting, a stationary-tip trigger, and adjustable snapping before release.~~
 
 ### Local notebook features inspired by iPad Notes

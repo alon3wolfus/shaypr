@@ -14,7 +14,7 @@
       <summary>Default window maximized behaviour</summary>
     </key>
     <key name="sidebar-show" type="b">
-      <default>true</default>
+      <default>false</default>
       <summary>Whether the sidebar is shown or not</summary>
     </key>
     <key name='color-scheme' type='s'>
