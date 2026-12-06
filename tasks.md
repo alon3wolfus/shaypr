@@ -37,6 +37,7 @@
 - [x] ~~Link local photos, PDFs, and files from notebook cards and preview photo thumbnails.~~
 - [x] ~~Preview the first page of a linked PDF on the notebook card.~~
 - [x] ~~Show the host and path of pasted web links on notebook cards.~~ The preview is derived locally from the URL.
+- [x] ~~Make the active notebook’s Links & Files previews available from the writing toolbar.~~
 - [ ] Add inline attachment previews in the editor. [Attachments and Quick Note](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
 - [x] ~~Add Quick Note capture from the library, the editor menu, and a keyboard shortcut.~~
 - [ ] Add optional document scanning with crop and perspective correction. [Capture](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)

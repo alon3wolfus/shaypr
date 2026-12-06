@@ -93,6 +93,13 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
         stack.set_visible_child_name("library");
     }));
     window.add_action(&show_library);
+    if let Some(settings) = window.app().app_settings() {
+        let attachments = notebook_links_button(window, &stack, &settings, None);
+        attachments.set_label("");
+        attachments.set_icon_name("mail-attachment-symbolic");
+        attachments.set_tooltip_text(Some(&gettext("Links & Files")));
+        window.main_header().headerbar().pack_start(&attachments);
+    }
 
     let quick_note = gio::SimpleAction::new("quick-note", None);
     quick_note.connect_activate(clone!(#[weak] window, #[weak] stack, move |_, _| {
@@ -349,7 +356,7 @@ fn refresh_library(
                 ));
                 tags.set_tooltip_text(Some(&gettext("Press Enter to save tags")));
                 tile.append(&tags);
-                tile.append(&notebook_links_button(&window, &stack, settings, &file));
+                tile.append(&notebook_links_button(&window, &stack, settings, Some(file.clone())));
             }
             let preview = gtk4::Label::builder()
                 .xalign(0.0)
@@ -427,7 +434,7 @@ fn notebook_links_button(
     window: &RnAppWindow,
     stack: &gtk4::Stack,
     settings: &gio::Settings,
-    source: &gio::File,
+    source: Option<gio::File>,
 ) -> gtk4::MenuButton {
     const KEY: &str = "notebook-links";
     let button = gtk4::MenuButton::builder().label(gettext("Links & Files")).build();
@@ -435,7 +442,6 @@ fn notebook_links_button(
     let rows = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
     popover.set_child(Some(&rows));
     button.set_popover(Some(&popover));
-    let source = source.clone();
     popover.connect_show(clone!(
         #[weak] window, #[weak] stack, #[weak] rows,
         #[strong] settings, #[strong] source,
@@ -443,6 +449,15 @@ fn notebook_links_button(
             while let Some(child) = rows.first_child() {
                 rows.remove(&child);
             }
+            let Some(source) = source.clone().or_else(|| {
+                window.active_tab_canvas().and_then(|canvas| canvas.output_file())
+            }) else {
+                let save = gtk4::Button::with_label(&gettext("Save the Notebook to Add Links"));
+                save.set_action_name(Some("win.save-doc"));
+                save.connect_clicked(clone!(#[weak] popover, move |_| popover.popdown()));
+                rows.append(&save);
+                return;
+            };
             let uri = source.uri().to_string();
             let all: HashMap<String, Vec<String>> = settings.value(KEY).get().unwrap_or_default();
             for link in all.get(&uri).into_iter().flatten() {
