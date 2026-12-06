@@ -1,5 +1,6 @@
 // Modules
 mod appactions;
+mod notebookhome;
 mod touchsetup;
 
 // Imports
@@ -79,6 +80,9 @@ mod imp {
                         #[weak]
                         appwindow,
                         async move {
+                            if let Some(action) = appwindow.lookup_action("show-editor") {
+                                action.activate(None);
+                            }
                             appwindow.open_file_w_dialogs(input_file, None, true).await;
                         }
                     ));
@@ -276,6 +280,7 @@ mod imp {
             // to make modals only impact the current app
             // window.
             // See issue #1461
+            super::notebookhome::install(&appwindow, input_file.is_some());
             let window_group = WindowGroup::new();
             window_group.add_window(&appwindow);
 

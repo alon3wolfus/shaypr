@@ -357,6 +357,7 @@ impl RnWorkspaceBrowser {
                 on_query();
             }
         ));
+        let refresh_pending = std::rc::Rc::new(std::cell::Cell::new(false));
         dir.connect_items_changed(clone!(
             #[weak]
             filter,
@@ -364,8 +365,20 @@ impl RnWorkspaceBrowser {
             state,
             move |_, _, _, _| {
                 state.borrow_mut().invalidate();
-                filter.changed(FilterChange::Different);
-                rebuild();
+                if refresh_pending.replace(true) {
+                    return;
+                }
+                let refresh_pending = refresh_pending.clone();
+                let rebuild = rebuild.clone();
+                glib::idle_add_local_once(clone!(
+                    #[weak]
+                    filter,
+                    move || {
+                        refresh_pending.set(false);
+                        filter.changed(FilterChange::Different);
+                        rebuild();
+                    }
+                ));
             }
         ));
         (FilterListModel::new(Some(dir), Some(filter)), state)

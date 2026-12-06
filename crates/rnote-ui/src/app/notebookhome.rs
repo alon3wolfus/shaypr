@@ -1,0 +1,229 @@
+use crate::RnAppWindow;
+use adw::prelude::*;
+use futures::StreamExt;
+use gettextrs::gettext;
+use gtk4::{gio, glib, glib::clone};
+use std::{cell::Cell, collections::HashSet, path::PathBuf, rc::Rc};
+
+pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
+    let Some(editor) = AdwApplicationWindowExt::content(window) else {
+        return;
+    };
+    let stack = gtk4::Stack::builder()
+        .transition_type(gtk4::StackTransitionType::Crossfade)
+        .build();
+    AdwApplicationWindowExt::set_content(window, None::<&gtk4::Widget>);
+    stack.add_named(&editor, Some("editor"));
+
+    let home = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    home.add_css_class("shaypr-library");
+    let header = adw::HeaderBar::new();
+    header.add_css_class("shaypr-header");
+    header.set_title_widget(Some(&adw::WindowTitle::new("Shaypr", &gettext("Notebook Library"))));
+    let editor_button = gtk4::Button::with_label(&gettext("Return to Editor"));
+    editor_button.set_action_name(Some("win.show-editor"));
+    header.pack_start(&editor_button);
+    home.append(&header);
+
+    let body = gtk4::Box::new(gtk4::Orientation::Vertical, 18);
+    body.add_css_class("shaypr-library-body");
+    body.set_vexpand(true);
+    let controls = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
+    let heading = gtk4::Label::new(Some(&gettext("Notebooks")));
+    heading.add_css_class("shaypr-library-heading");
+    heading.set_xalign(0.0);
+    heading.set_hexpand(true);
+    controls.append(&heading);
+    let open = gtk4::Button::with_label(&gettext("Open File…"));
+    controls.append(&open);
+    let new = gtk4::Button::with_label(&gettext("New Notebook"));
+    new.add_css_class("suggested-action");
+    controls.append(&new);
+    body.append(&controls);
+    let search = gtk4::SearchEntry::builder()
+        .placeholder_text(gettext("Filter notebooks"))
+        .build();
+    body.append(&search);
+    let status = gtk4::Label::new(None);
+    status.set_xalign(0.0);
+    status.add_css_class("dim-label");
+    body.append(&status);
+
+    let grid = gtk4::FlowBox::builder()
+        .selection_mode(gtk4::SelectionMode::None)
+        .homogeneous(true)
+        .min_children_per_line(1)
+        .max_children_per_line(5)
+        .row_spacing(14)
+        .column_spacing(14)
+        .valign(gtk4::Align::Start)
+        .build();
+    let scroller = gtk4::ScrolledWindow::builder()
+        .child(&grid)
+        .hscrollbar_policy(gtk4::PolicyType::Never)
+        .vexpand(true)
+        .build();
+    body.append(&scroller);
+    home.append(&body);
+    stack.add_named(&home, Some("library"));
+    AdwApplicationWindowExt::set_content(window, Some(&stack));
+
+    let show_editor = gio::SimpleAction::new("show-editor", None);
+    show_editor.connect_activate(clone!(#[weak] stack, move |_, _| {
+        stack.set_visible_child_name("editor");
+    }));
+    window.add_action(&show_editor);
+
+    let show_library = gio::SimpleAction::new("notebook-home", None);
+    show_library.connect_activate(clone!(#[weak] stack, move |_, _| {
+        stack.set_visible_child_name("library");
+    }));
+    window.add_action(&show_library);
+
+    new.connect_clicked(clone!(#[weak] window, #[weak] stack, move |_| {
+        stack.set_visible_child_name("editor");
+        if window.active_tab_canvas().is_none_or(|canvas| {
+            !canvas.empty() || canvas.output_file().is_some()
+        }) && let Some(action) = window.lookup_action("new-tab") {
+            action.activate(None);
+        }
+    }));
+
+    open.connect_clicked(clone!(#[weak] window, #[weak] stack, move |_| {
+        glib::spawn_future_local(async move {
+            let picker = gtk4::FileDialog::builder().title(gettext("Open Notebook")).modal(true).build();
+            if let Some(folder) = library_folder(&window) {
+                picker.set_initial_folder(Some(&gio::File::for_path(folder)));
+            }
+            if let Ok(file) = picker.open_future(Some(&window)).await {
+                stack.set_visible_child_name("editor");
+                window.open_file_w_dialogs(file, None, true).await;
+            }
+        });
+    }));
+
+    grid.set_filter_func(clone!(
+        #[weak] search,
+        #[upgrade_or] true,
+        move |row| {
+            let needle = search.text().trim().to_lowercase();
+            row.child().is_some_and(|card| card.widget_name().to_lowercase().contains(&needle))
+        }
+    ));
+    search.connect_search_changed(clone!(#[weak] grid, move |_| grid.invalidate_filter()));
+
+    let revision = Rc::new(Cell::new(0_u64));
+    stack.connect_visible_child_name_notify(clone!(
+        #[weak] window,
+        #[weak] grid,
+        #[weak] status,
+        move |stack| {
+            if stack.visible_child_name().as_deref() == Some("library") {
+                refresh_library(&window, stack, &grid, &status, revision.clone());
+            }
+        }
+    ));
+    stack.set_visible_child_name(if open_editor { "editor" } else { "library" });
+}
+
+fn library_folder(window: &RnAppWindow) -> Option<PathBuf> {
+    window.app().app_settings()
+        .map(|settings| PathBuf::from(settings.string("default-save-folder").as_str()))
+        .filter(|path| path.is_dir())
+        .or_else(|| window.sidebar().workspacebrowser().dir_list_dir())
+}
+
+fn refresh_library(
+    window: &RnAppWindow,
+    stack: &gtk4::Stack,
+    grid: &gtk4::FlowBox,
+    status: &gtk4::Label,
+    revision: Rc<Cell<u64>>,
+) {
+    let generation = revision.get().wrapping_add(1);
+    revision.set(generation);
+    let settings = window.app().app_settings();
+    let pinned = settings.as_ref().map(|settings| settings.strv("pinned-notes")).unwrap_or_default();
+    let recent = settings.as_ref().map(|settings| settings.strv("recent-notes")).unwrap_or_default();
+    let folder = library_folder(window);
+    let window = window.downgrade();
+    let stack = stack.downgrade();
+    let grid = grid.downgrade();
+    let status = status.downgrade();
+    glib::spawn_future_local(async move {
+        let mut entries = Vec::new();
+        let mut seen = HashSet::new();
+        for (uris, label) in [(&pinned, gettext("Pinned")), (&recent, gettext("Recent"))] {
+            for uri in uris.iter() {
+                let file = gio::File::for_uri(uri.as_str());
+                if let Some(path) = file.path()
+                    && seen.insert(path.clone())
+                    && async_fs::metadata(&path).await.is_ok_and(|info| info.is_file())
+                {
+                    entries.push((path, label.clone()));
+                }
+            }
+        }
+        if let Some(folder) = folder
+            && let Ok(mut children) = async_fs::read_dir(folder).await
+        {
+            let mut paths = Vec::new();
+            while let Some(Ok(child)) = children.next().await {
+                let path = child.path();
+                if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("rnote"))
+                    && seen.insert(path.clone())
+                    && child.file_type().await.is_ok_and(|kind| kind.is_file())
+                {
+                    paths.push(path);
+                }
+            }
+            paths.sort();
+            entries.extend(paths.into_iter().map(|path| (path, gettext("Local notebook"))));
+        }
+        let (Some(window), Some(stack), Some(grid), Some(status)) =
+            (window.upgrade(), stack.upgrade(), grid.upgrade(), status.upgrade()) else { return; };
+        if generation != revision.get() {
+            return;
+        }
+        while let Some(child) = grid.first_child() {
+            grid.remove(&child);
+        }
+        if entries.is_empty() {
+            status.set_text(&gettext("Open a notebook or create your first one."));
+        } else {
+            status.set_text(&format!("{} · {}", gettext("On this device"), entries.len()));
+        }
+        for (path, kind) in entries {
+            let Some(name) = path.file_stem() else { continue; };
+            let display = name.to_string_lossy();
+            let card = gtk4::Button::new();
+            card.set_widget_name(&display);
+            card.set_tooltip_text(path.to_str());
+            card.add_css_class("shaypr-notebook-card");
+            let cover = gtk4::Box::new(gtk4::Orientation::Vertical, 9);
+            let glyph = gtk4::Image::from_icon_name("document-edit-symbolic");
+            glyph.set_halign(gtk4::Align::Start);
+            glyph.set_pixel_size(28);
+            cover.append(&glyph);
+            let title = gtk4::Label::new(Some(&display));
+            title.add_css_class("shaypr-card-title");
+            title.set_xalign(0.0);
+            title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            cover.append(&title);
+            let detail = gtk4::Label::new(Some(&kind));
+            detail.set_xalign(0.0);
+            detail.add_css_class("dim-label");
+            cover.append(&detail);
+            card.set_child(Some(&cover));
+            let file = gio::File::for_path(path);
+            card.connect_clicked(clone!(#[weak] window, #[weak] stack, move |_| {
+                let file = file.clone();
+                stack.set_visible_child_name("editor");
+                glib::spawn_future_local(async move {
+                    window.open_file_w_dialogs(file, None, true).await;
+                });
+            }));
+            grid.append(&card);
+        }
+    });
+}

@@ -381,3 +381,32 @@ toast {
     opacity: 0.78;
     font-size: 12px;
 }
+
+.shaypr-library {
+    background: mix(@window_bg_color, var(--shaypr-accent), 0.06);
+}
+.shaypr-library-body {
+    padding: 22px 30px 16px;
+}
+.shaypr-library-heading {
+    font-family: serif;
+    font-size: 32px;
+    font-weight: 700;
+}
+button.shaypr-notebook-card {
+    border-radius: 13px;
+    padding: 20px 16px;
+    min-height: 90px;
+    border: 1px solid alpha(var(--shaypr-accent), 0.25);
+    background: mix(@window_bg_color, var(--shaypr-accent), 0.09);
+}
+button.shaypr-notebook-card:hover {
+    background: mix(@window_bg_color, var(--shaypr-accent), 0.16);
+}
+.shaypr-notebook-card image {
+    color: var(--shaypr-accent);
+}
+.shaypr-card-title {
+    font-size: 15px;
+    font-weight: 700;
+}
