@@ -365,30 +365,9 @@ impl WindowImpl for RnAppWindow {
             return glib::Propagation::Stop;
         }
 
-        if obj.tabs_any_saves_in_progress() {
-            obj.connect_notify_local(Some("save-in-progress"), move |appwindow, _| {
-                if !appwindow.save_in_progress() {
-                    if appwindow.tabs_any_unsaved_changes() {
-                        appwindow.imp().close_in_progress.set(false);
-                        appwindow.main_header().headerbar().set_sensitive(true);
-                        appwindow.sidebar().headerbar().set_sensitive(true);
-                        if let Some(toast) = appwindow.imp().save_in_progress_toast.take() {
-                            toast.dismiss();
-                        }
-
-                        glib::spawn_future_local(clone!(
-                            #[weak]
-                            appwindow,
-                            async move {
-                                dialogs::dialog_close_window(&appwindow).await;
-                            }
-                        ));
-                    } else {
-                        appwindow.close_force();
-                    }
-                }
-            });
-            self.close_in_progress.set(true);
+        self.close_in_progress.set(true);
+        let waiting_for_save = obj.tabs_any_saves_in_progress();
+        if waiting_for_save {
             self.main_header.headerbar().set_sensitive(false);
             self.sidebar.headerbar().set_sensitive(false);
             obj.overlays().dispatch_toast_text_singleton(
@@ -396,17 +375,29 @@ impl WindowImpl for RnAppWindow {
                 None,
                 &mut self.save_in_progress_toast.borrow_mut(),
             );
-        } else if obj.tabs_any_unsaved_changes() {
-            glib::spawn_future_local(clone!(
-                #[weak(rename_to=appwindow)]
-                obj,
-                async move {
-                    dialogs::dialog_close_window(&appwindow).await;
-                }
-            ));
-        } else {
-            obj.close_force();
         }
+        glib::spawn_future_local(clone!(
+            #[weak(rename_to = appwindow)] obj,
+            async move {
+                if waiting_for_save {
+                    while appwindow.tabs_any_saves_in_progress() {
+                        glib::timeout_future(std::time::Duration::from_millis(100)).await;
+                    }
+                    appwindow.main_header().headerbar().set_sensitive(true);
+                    appwindow.sidebar().headerbar().set_sensitive(true);
+                    if let Some(toast) = appwindow.imp().save_in_progress_toast.take() {
+                        toast.dismiss();
+                    }
+                }
+
+                if appwindow.tabs_any_unsaved_changes() {
+                    dialogs::dialog_close_window(&appwindow).await;
+                    appwindow.imp().close_in_progress.set(false);
+                } else {
+                    appwindow.close_force();
+                }
+            }
+        ));
 
         // Inhibit (Overwrite) the default handler. This handler is then responsible for destroying the window.
         glib::Propagation::Stop

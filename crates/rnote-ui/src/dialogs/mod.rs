@@ -273,11 +273,9 @@ pub(crate) async fn dialog_close_tab(appwindow: &RnAppWindow, tab_page: &adw::Ta
 }
 
 pub(crate) async fn dialog_close_window(appwindow: &RnAppWindow) {
-    let builder = Builder::from_resource(
-        (String::from(config::APP_IDPATH) + "ui/dialogs/dialogs.ui").as_str(),
-    );
-    let dialog: adw::AlertDialog = builder.object("dialog_close_window").unwrap();
-    let files_group: adw::PreferencesGroup = builder.object("close_window_files_group").unwrap();
+    let files_group = adw::PreferencesGroup::builder()
+        .title(gettext("Unsaved Documents"))
+        .build();
 
     let tabs = appwindow.tabs_snapshot();
     let mut rows = Vec::new();
@@ -376,7 +374,7 @@ pub(crate) async fn dialog_close_window(appwindow: &RnAppWindow) {
         rows.push((i, check, save_file));
     }
 
-    let close = match dialog.choose_future(Some(appwindow)).await.as_str() {
+    let close = match confirm_window_close(appwindow, &files_group).await.unwrap_or("cancel") {
         "discard" => {
             // do nothing and close
             true
@@ -386,25 +384,35 @@ pub(crate) async fn dialog_close_window(appwindow: &RnAppWindow) {
             appwindow.overlays().progressbar_start_pulsing();
 
             for (i, check, save_file) in rows {
+                let Some(save_file) = save_file else {
+                    close = false;
+                    appwindow.overlays().dispatch_toast_error(&gettext(
+                        "Choose a save location for the unsaved notebook before closing.",
+                    ));
+                    continue;
+                };
                 if !check.is_active() {
                     continue;
                 }
-                let Some(save_file) = save_file else {
-                    continue;
-                };
                 let canvas = tabs[i]
                     .child()
                     .downcast::<RnCanvasWrapper>()
                     .unwrap()
                     .canvas();
 
-                if let Err(e) = canvas.save_document_to_file(&save_file).await {
-                    close = false;
-                    error!("Saving document failed before closing window, Err: `{e:?}`");
-                    canvas.set_output_file(None);
-                    appwindow
-                        .overlays()
-                        .dispatch_toast_error(&gettext("Saving document failed"));
+                match canvas.save_document_to_file(&save_file).await {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        close = false;
+                        appwindow.overlays().dispatch_toast_error(&gettext(
+                            "A save is still in progress. Try closing again when it finishes.",
+                        ));
+                    }
+                    Err(error) => {
+                        close = false;
+                        error!(?error, "Saving document failed before closing window");
+                        appwindow.overlays().dispatch_toast_error(&gettext("Saving document failed"));
+                    }
                 }
             }
 
@@ -420,6 +428,82 @@ pub(crate) async fn dialog_close_window(appwindow: &RnAppWindow) {
     if close {
         appwindow.close_force();
     }
+}
+
+async fn confirm_window_close(
+    parent: &RnAppWindow,
+    files: &adw::PreferencesGroup,
+) -> Option<&'static str> {
+    let content = gtk4::Box::new(gtk4::Orientation::Vertical, 16);
+    content.set_margin_start(22);
+    content.set_margin_end(22);
+    content.set_margin_top(20);
+    content.set_margin_bottom(20);
+    let heading = Label::new(Some(&gettext("Save changes before closing?")));
+    heading.add_css_class("title-2");
+    heading.set_xalign(0.0);
+    content.append(&heading);
+    let list = gtk4::ScrolledWindow::builder()
+        .child(files)
+        .hscrollbar_policy(gtk4::PolicyType::Never)
+        .propagate_natural_height(true)
+        .max_content_height(360)
+        .build();
+    content.append(&list);
+    let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    actions.set_halign(gtk4::Align::End);
+    content.append(&actions);
+    let dialog = gtk4::Window::builder()
+        .title(gettext("Close Shaypr"))
+        .transient_for(parent)
+        .modal(true)
+        .default_width(460)
+        .child(&content)
+        .build();
+
+    let (sender, receiver) = futures::channel::oneshot::channel();
+    let sender = std::rc::Rc::new(std::cell::RefCell::new(Some(sender)));
+    for (response, label, style) in [
+        ("cancel", gettext("Cancel"), None),
+        ("discard", gettext("Discard All"), Some("destructive-action")),
+        ("save", gettext("Save"), Some("suggested-action")),
+    ] {
+        let button = Button::with_label(&label);
+        if let Some(style) = style {
+            button.add_css_class(style);
+        }
+        actions.append(&button);
+        if response == "cancel" {
+            dialog.set_default_widget(Some(&button));
+            button.grab_focus();
+        }
+        button.connect_clicked(clone!(#[strong] sender, move |_| {
+            if let Some(sender) = sender.take() {
+                let _ = sender.send(response);
+            }
+        }));
+    }
+    dialog.connect_close_request(move |_| {
+        if let Some(sender) = sender.take() {
+            let _ = sender.send("cancel");
+        }
+        glib::Propagation::Stop
+    });
+    let escape = gtk4::EventControllerKey::new();
+    escape.connect_key_pressed(clone!(#[weak] dialog, #[upgrade_or] glib::Propagation::Proceed,
+        move |_, key, _, _| {
+            if key == gtk4::gdk::Key::Escape {
+                dialog.close();
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        }
+    ));
+    dialog.add_controller(escape);
+    dialog.present();
+    let response = receiver.await.ok();
+    dialog.destroy();
+    response
 }
 
 pub(crate) async fn dialog_edit_selected_workspace(appwindow: &RnAppWindow) {

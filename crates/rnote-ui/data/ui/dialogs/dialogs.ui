@@ -43,24 +43,6 @@ Changes which are not saved will be permanently lost.</property>
     </responses>
   </object>
 
-  <object class="AdwAlertDialog" id="dialog_close_window">
-    <property name="heading" translatable="yes">Close Window</property>
-    <property name="body" translatable="yes">Some opened files contain unsaved changes.
-Changes which are not saved will be permanently lost.</property>
-    <property name="default-response">save</property>
-    <property name="close-response">cancel</property>
-    <property name="extra-child">
-      <object class="AdwPreferencesGroup" id="close_window_files_group">
-        <property name="title" translatable="yes">Unsaved Documents</property>
-      </object>
-    </property>
-    <responses>
-      <response id="cancel" translatable="yes">Cancel</response>
-      <response id="discard" appearance="destructive" translatable="yes">Discard All</response>
-      <response id="save" appearance="suggested" translatable="yes">Save</response>
-    </responses>
-  </object>
-
   <object class="AdwDialog" id="dialog_edit_selected_workspace">
     <property name="title" translatable="yes">Edit Workspace</property>
     <child>
@@ -177,10 +159,6 @@ Changes which are not saved will be permanently lost.</property>
                             </child>
                             <child>
                               <object class="GtkButton" id="edit_selected_workspace_dir_button">
-                                <layout>
-                                  <property name="column">1</property>
-                                  <property name="row">1</property>
-                                </layout>
                                 <property name="icon_name">folder-open-symbolic</property>
                                 <property name="tooltip_text" translatable="yes">Change the directory</property>
                               </object>
