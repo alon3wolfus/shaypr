@@ -43,6 +43,16 @@ impl<T: Eq + Hash> TouchRouter<T> {
         self.mode.unwrap_or(requested)
     }
 
+    pub(super) fn single_stroke_active(&self) -> bool {
+        self.contacts.values().any(|route| *route == TouchRoute::Ink(TouchMode::Single))
+    }
+
+    pub(super) fn reject_for_remainder(&mut self, sequence: &T) {
+        if let Some(route) = self.contacts.get_mut(sequence) {
+            *route = TouchRoute::Ignore;
+        }
+    }
+
     pub(super) fn route(
         &mut self,
         sequence: T,
@@ -150,6 +160,19 @@ mod tests {
         assert_eq!(router.route(2, Update, Navigate, true), TouchRoute::Ignore);
         assert_eq!(router.route(2, End, Navigate, true), TouchRoute::Ignore);
         assert_eq!(router.route(3, Begin, Navigate, true), TouchRoute::Native);
+    }
+
+    #[test]
+    fn returning_after_crossing_canvas_edge_does_not_resume_the_stroke() {
+        let mut router = TouchRouter::default();
+        let paint = TouchMode::Single;
+        assert_eq!(router.route(4, TouchPhase::Begin, paint, true), TouchRoute::Ink(paint));
+        assert!(router.single_stroke_active());
+        router.reject_for_remainder(&4);
+        assert!(!router.single_stroke_active());
+        assert_eq!(router.route(4, TouchPhase::Update, paint, true), TouchRoute::Ignore);
+        assert_eq!(router.route(4, TouchPhase::End, paint, true), TouchRoute::Ignore);
+        assert_eq!(router.route(4, TouchPhase::Begin, paint, true), TouchRoute::Ink(paint));
     }
 
     #[test]

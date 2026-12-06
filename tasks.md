@@ -43,7 +43,8 @@
 ## Design rethink and user-reported friction
 
 - [x] ~~Find and record concrete note-app gripes before comparing visual directions.~~
-- [ ] Verify that touch strokes cannot bridge a re-entry or contact discontinuity, and that rejected contacts ending near the toolbar do not trigger it. [Xournal++ edge and stroke report](https://github.com/xournalpp/xournalpp/issues/875)
+- [x] ~~Stop strokes at the canvas boundary and suppress new toolbar touches while writing. Re-entry is covered by a routing test.~~
+- [ ] Verify toolbar protection with simultaneous contacts on the Latitude. [Xournal++ edge and stroke report](https://github.com/xournalpp/xournalpp/issues/875)
 - [x] ~~Put a clear Write/Navigate switch on the main tool surface and exercise the transition with simulated overlapping contacts.~~ [Xournal++ touch-toggle request](https://github.com/xournalpp/xournalpp/issues/6479)
 - [x] ~~Offer persistent palette positions with an automatic position opposite the writing hand.~~
 - [ ] Verify palette reachability and clearance with both hands on the Latitude. [Rnote palette positioning report](https://github.com/flxzt/rnote/issues/1891)

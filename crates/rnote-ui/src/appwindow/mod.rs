@@ -242,6 +242,7 @@ impl RnAppWindow {
         self.setup_icon_theme();
         self.setup_actions();
         self.setup_action_accels();
+        self.protect_controls_during_touch_writing();
 
         if !self.app().settings_schema_found() {
             // Display an error toast if settings schema could not be found
@@ -266,6 +267,55 @@ impl RnAppWindow {
         // Anything that needs to be done right before showing the appwindow
 
         self.refresh_ui();
+    }
+
+    /// Keep a new touch on a toolbar from activating it during a writing stroke.
+    fn protect_controls_during_touch_writing(&self) {
+        use gtk4::{EventControllerLegacy, PickFlags, PropagationPhase};
+        use std::{cell::RefCell, collections::HashSet};
+
+        let ignored = RefCell::new(HashSet::new());
+        let controller = EventControllerLegacy::builder()
+            .propagation_phase(PropagationPhase::Capture)
+            .build();
+        controller.connect_event(gtk4::glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, event| {
+                use gdk::EventType::{TouchBegin, TouchCancel, TouchEnd, TouchUpdate};
+                let phase = event.event_type();
+                if !matches!(phase, TouchBegin | TouchUpdate | TouchEnd | TouchCancel) {
+                    return glib::Propagation::Proceed;
+                }
+                let id = event.event_sequence().as_ptr() as usize;
+                let mut ignored = ignored.borrow_mut();
+                if match phase {
+                    TouchEnd | TouchCancel => ignored.remove(&id),
+                    _ => ignored.contains(&id),
+                } {
+                    return glib::Propagation::Stop;
+                }
+                if phase == TouchBegin
+                    && let Some(canvas) = window.active_tab_canvas()
+                    && canvas.single_touch_stroke_active()
+                    && let Some(surface) = event.surface()
+                    && window.surface().as_ref() == Some(&surface)
+                    && let Some((x, y)) = event.position()
+                {
+                    let (ox, oy) = window.surface_transform();
+                    let on_canvas = window.pick(x - ox, y - oy, PickFlags::DEFAULT)
+                        .is_some_and(|widget| widget == *canvas.upcast_ref::<Widget>() || widget.is_ancestor(&canvas));
+                    if !on_canvas {
+                        ignored.insert(id);
+                        return glib::Propagation::Stop;
+                    }
+                }
+                glib::Propagation::Proceed
+            }
+        ));
+        self.add_controller(controller);
     }
 
     fn setup_icon_theme(&self) {

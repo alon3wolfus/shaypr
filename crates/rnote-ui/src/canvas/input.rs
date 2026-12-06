@@ -316,6 +316,10 @@ impl RnCanvas {
         self.imp().relocate_writing_region.set(true);
     }
 
+    pub(crate) fn single_touch_stroke_active(&self) -> bool {
+        self.imp().touch_router.borrow().single_stroke_active()
+    }
+
     pub(crate) fn touch_controller(&self) -> EventControllerLegacy {
         let controller = EventControllerLegacy::builder()
             .name("canvas-touch-capture")
@@ -371,7 +375,16 @@ impl RnCanvas {
                     sequence, phase, requested, inside,
                 );
 
-                let mut reject_endpoint = false;
+                let outside_canvas = matches!(route, TouchRoute::Ink(_))
+                    && matches!(phase, TouchPhase::Update | TouchPhase::End)
+                    && canvas_point.is_some_and(|point| !canvas.visible_touch_bounds().contains_point(&point));
+                let phase = if outside_canvas && phase == TouchPhase::Update {
+                    canvas.imp().touch_router.borrow_mut().reject_for_remainder(&sequence);
+                    TouchPhase::End
+                } else {
+                    phase
+                };
+                let mut reject_endpoint = outside_canvas;
                 if route == TouchRoute::Ink(TouchMode::Single) {
                     let jumps = last_sample.get().is_some_and(|(previous, time)| {
                         canvas_point.is_none_or(|point| super::touch::is_touch_jump(
@@ -385,7 +398,7 @@ impl RnCanvas {
                             last_sample.set(canvas_point.map(|point| (point, event.time())));
                         }
                         TouchPhase::End | TouchPhase::Cancel => {
-                            reject_endpoint = jumps;
+                            reject_endpoint |= jumps;
                             last_sample.set(None);
                         }
                     }
@@ -424,7 +437,7 @@ impl RnCanvas {
                     TouchRoute::Native => return glib::Propagation::Proceed,
                     TouchRoute::Ignore => {}
                     TouchRoute::Ink(TouchMode::Multi) => {
-                        canvas.handle_multibrush_event(event, sequence, phase, false);
+                        canvas.handle_multibrush_event(event, sequence, phase, reject_endpoint);
                     }
                     TouchRoute::Ink(TouchMode::Single)
                         if canvas.imp().multi_brush.borrow().contains(sequence)
