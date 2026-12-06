@@ -439,6 +439,7 @@ fn notebook_links_button(
     source: Option<gio::File>,
 ) -> gtk4::MenuButton {
     let button = gtk4::MenuButton::builder().label(gettext("Links & Files")).build();
+    let in_editor = source.is_none();
     let popover = gtk4::Popover::new();
     let rows = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
     popover.set_child(Some(&rows));
@@ -507,7 +508,7 @@ fn notebook_links_button(
                     let target = target.clone();
                     let preview = preview.downgrade();
                     glib::spawn_future_local(async move {
-                        if let Some(bytes) = read_pdf_thumbnail(&target).await
+                        if let Some(bytes) = read_pdf_thumbnail(&target, 56.0).await
                             && let Some(preview) = preview.upgrade()
                             && let Ok(texture) = gtk4::gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes))
                         {
@@ -554,6 +555,49 @@ fn notebook_links_button(
                     }
                 ));
                 row.append(&open);
+                if in_editor && let Some(canvas) = window.active_tab_canvas() {
+                    let insert = gtk4::Button::from_icon_name("list-add-symbolic");
+                    insert.set_tooltip_text(Some(&gettext("Insert preview onto page")));
+                    let target = gio::File::for_uri(link);
+                    let is_pdf = extension == "pdf";
+                    insert.connect_clicked(clone!(
+                        #[weak] canvas, #[weak] popover, #[weak] window,
+                        #[strong] target, #[strong] name,
+                        move |_| {
+                            popover.popdown();
+                            let target = target.clone();
+                            let name = name.clone();
+                            glib::spawn_future_local(async move {
+                                if is_image || is_pdf {
+                                    let bytes = if is_pdf {
+                                        read_pdf_thumbnail(&target, 720.0).await
+                                    } else {
+                                        read_image_preview(&target).await
+                                    };
+                                    if let Some(bytes) = bytes
+                                        && canvas.load_in_bitmapimage_bytes(bytes, None, true).await.is_ok()
+                                    {
+                                        return;
+                                    }
+                                    window.overlays().dispatch_toast_error(&gettext("Could not insert the attachment preview."));
+                                } else {
+                                    let origin = canvas.engine_ref().camera.viewport().mins.coords
+                                        + na::vector![36.0, 36.0];
+                                    let mut style = rnote_engine::strokes::textstroke::TextStyle::default();
+                                    style.font_size = 18.0;
+                                    style.set_max_width(Some(320.0));
+                                    let label = format!("{}  {}", gettext("Attachment"), name);
+                                    let preview = rnote_engine::strokes::textstroke::TextStroke::new(label, origin, style);
+                                    let flags = canvas.engine_mut().import_generated_content(
+                                        vec![(rnote_engine::strokes::Stroke::TextStroke(preview), None)], false,
+                                    );
+                                    canvas.emit_handle_widget_flags(flags);
+                                }
+                            });
+                        }
+                    ));
+                    row.append(&insert);
+                }
                 let remove = gtk4::Button::from_icon_name("list-remove-symbolic");
                 remove.set_tooltip_text(Some(&gettext("Remove link")));
                 remove.connect_clicked(clone!(
@@ -774,7 +818,13 @@ fn web_link_label(input: &str) -> Option<String> {
     Some(format!("{host}{}", path.trim_end_matches('/')))
 }
 
-async fn read_pdf_thumbnail(file: &gio::File) -> Option<Vec<u8>> {
+async fn read_image_preview(file: &gio::File) -> Option<Vec<u8>> {
+    let stream = file.read_future(glib::Priority::DEFAULT).await.ok()?;
+    let photo = gtk4::gdk_pixbuf::Pixbuf::from_stream_at_scale_future(&stream, 960, 960, true).await.ok()?;
+    photo.apply_embedded_orientation().unwrap_or(photo).save_to_bufferv("png", &[]).ok()
+}
+
+async fn read_pdf_thumbnail(file: &gio::File, size: f32) -> Option<Vec<u8>> {
     use futures::AsyncReadExt;
     const MAX_PREVIEW_BYTES: u64 = 32 * 1024 * 1024;
     let mut bytes = Vec::new();
@@ -787,12 +837,12 @@ async fn read_pdf_thumbnail(file: &gio::File) -> Option<Vec<u8>> {
     }
     let (send, receive) = futures::channel::oneshot::channel();
     rayon::spawn(move || {
-        let _ = send.send(render_pdf_thumbnail(bytes));
+        let _ = send.send(render_pdf_thumbnail(bytes, size));
     });
     receive.await.ok().flatten()
 }
 
-fn render_pdf_thumbnail(bytes: Vec<u8>) -> Option<Vec<u8>> {
+fn render_pdf_thumbnail(bytes: Vec<u8>, size: f32) -> Option<Vec<u8>> {
     let pdf = hayro::hayro_syntax::Pdf::new(std::sync::Arc::new(bytes)).ok()?;
     let page = pdf.pages().first()?;
     let (width, height) = page.render_dimensions();
@@ -800,7 +850,7 @@ fn render_pdf_thumbnail(bytes: Vec<u8>) -> Option<Vec<u8>> {
     if !longest.is_finite() || longest <= 0.0 {
         return None;
     }
-    let scale = 56.0 / longest;
+    let scale = size / longest;
     let settings = hayro::RenderSettings {
         x_scale: scale,
         y_scale: scale,
@@ -942,13 +992,13 @@ mod tests {
     #[test]
     fn renders_a_bundled_pdf_to_a_bounded_thumbnail() {
         let pdf = include_bytes!("../../../../misc/screenshots-pages/example-lorem-ispum.pdf");
-        let png = super::render_pdf_thumbnail(pdf.to_vec()).expect("fixture has a first page");
+        let png = super::render_pdf_thumbnail(pdf.to_vec(), 56.0).expect("fixture has a first page");
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
         let width = u32::from_be_bytes(png[16..20].try_into().unwrap());
         let height = u32::from_be_bytes(png[20..24].try_into().unwrap());
         assert!((1..=57).contains(&width));
         assert!((1..=57).contains(&height));
-        assert!(super::render_pdf_thumbnail(Vec::new()).is_none());
+        assert!(super::render_pdf_thumbnail(Vec::new(), 56.0).is_none());
     }
 
     #[test]

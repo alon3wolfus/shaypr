@@ -40,7 +40,7 @@
 - [x] ~~Preview the first page of a linked PDF on the notebook card.~~
 - [x] ~~Show the host and path of pasted web links on notebook cards.~~ The preview is derived locally from the URL.
 - [x] ~~Make the active notebook’s Links & Files previews available from the writing toolbar.~~
-- [ ] Add inline attachment previews in the editor. [Attachments and Quick Note](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
+- [x] ~~Insert linked photo and PDF previews, or text labels for other links and files, onto the page.~~ Open the source from Links & Files. [Attachments and Quick Note](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
 - [x] ~~Add Quick Note capture from the library, the editor menu, and a keyboard shortcut.~~
 - [x] ~~Crop and correct the perspective of an imported document photo before inserting it.~~ Uses an existing image file as input. [Capture](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
 - [x] ~~Add local audio recording and playback.~~ Capture uses installed FFmpeg and the default PulseAudio-compatible microphone. Playback uses GTK media controls.
