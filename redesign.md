@@ -2,7 +2,7 @@
 
 ## Direction
 
-Choose **Goodnotes’ notebook workflow** as the reference. The Sweet Setup shows how notebooks, paper choices, and handwriting fit together. Goodnotes also has a separate desktop/web guide with screenshots of the template library and toolbars, which gives us enough detail to judge which interactions translate to GTK. Hello Brio’s Notability walkthrough is a supporting reference for favorite pens and long-form annotation. Shaypr should have its own components, lettering, and visual identity.
+**Notability** is the visual reference for the current theme. Shaypr uses a sky-blue accent, matte controls, and a light writing surface. The two-row desk and labelled dock give the editor its own layout. Goodnotes still informs the separate notebook library and document workflow. [Notability toolbox and paper options](https://blog.notability.com/post/how-to-get-started-with-notability)
 
 - [The Sweet Setup comparison](https://thesweetsetup.com/apps/the-best-app-for-taking-handwritten-notes-with-an-ipad/)
 - [Goodnotes desktop workflow](https://support.goodnotes.com/hc/en-us/articles/7378598719759-Get-Started-With-Goodnotes-for-Android-Windows-and-Web)

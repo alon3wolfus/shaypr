@@ -263,8 +263,14 @@ toast {
 }
 
 .shaypr {
-    --shaypr-accent: #6957d5;
+    --shaypr-accent: #1767a7;
+    --shaypr-surface: mix(@window_bg_color, @window_fg_color, 0.035);
+    --shaypr-desk: mix(@window_bg_color, var(--shaypr-accent), 0.11);
+    --shaypr-line: alpha(@window_fg_color, 0.18);
     font-family: "JetBrains Mono", "JetBrainsMono Nerd Font", monospace;
+}
+.shaypr.accent-indigo {
+    --shaypr-accent: #6957d5;
 }
 .shaypr.accent-teal {
     --shaypr-accent: #168b80;
@@ -277,20 +283,19 @@ toast {
     border-bottom: 1px solid alpha(var(--shaypr-accent), 0.22);
 }
 .shaypr .canvas_scroller {
-    background-color: mix(@window_bg_color, @window_fg_color, 0.08);
+    background-color: var(--shaypr-desk);
 }
 .shaypr .overlay_toolbar,
 .shaypr .overlay_toolbar_scrollable {
     border-radius: 18px;
-    border-color: alpha(var(--shaypr-accent), 0.28);
-    background-color: mix(@window_bg_color, var(--shaypr-accent), 0.05);
-    box-shadow: 0 6px 18px alpha(black, 0.18);
+    border-color: var(--shaypr-line);
+    background-color: @window_bg_color;
+    box-shadow: 0 5px 18px alpha(black, 0.13);
 }
 .shaypr.compact-writing-tools .overlay_toolbar {
     padding: 4px;
     border-radius: 14px;
-    border-bottom-width: 3px;
-    border-bottom-color: alpha(var(--shaypr-accent), 0.58);
+    border-bottom-width: 1px;
 }
 .shaypr.compact-writing-tools .overlay_toolbar_scrollable {
     border-radius: 14px;
@@ -352,13 +357,14 @@ toast {
 
 .shaypr-setup {
     background-image: none;
-    background-color: @window_bg_color;
+    background-color: var(--shaypr-desk);
 }
 
 .shaypr-setup-rail {
     margin: 28px 20px;
-    background-color: mix(@window_bg_color, var(--shaypr-accent), 0.07);
-    border: 1px solid alpha(var(--shaypr-accent), 0.24);
+    background-color: @window_bg_color;
+    border: 1px solid var(--shaypr-line);
+    box-shadow: 0 6px 24px alpha(black, 0.10);
     border-radius: 24px;
     padding: 26px 24px;
 }
@@ -394,7 +400,7 @@ toast {
 }
 
 .shaypr-library {
-    background: mix(@window_bg_color, var(--shaypr-accent), 0.06);
+    background: var(--shaypr-desk);
 }
 .shaypr-library-body {
     padding: 22px 30px 16px;
@@ -407,11 +413,12 @@ button.shaypr-notebook-card {
     border-radius: 13px;
     padding: 20px 16px;
     min-height: 90px;
-    border: 1px solid alpha(var(--shaypr-accent), 0.25);
-    background: mix(@window_bg_color, var(--shaypr-accent), 0.09);
+    border: 1px solid var(--shaypr-line);
+    background: @window_bg_color;
+    box-shadow: 0 2px 5px alpha(black, 0.07);
 }
 button.shaypr-notebook-card:hover {
-    background: mix(@window_bg_color, var(--shaypr-accent), 0.16);
+    background: mix(@window_bg_color, var(--shaypr-accent), 0.09);
 }
 .shaypr-notebook-card image {
     color: var(--shaypr-accent);
@@ -422,56 +429,44 @@ button.shaypr-notebook-card:hover {
 }
 
 .shaypr .desk-document-bar {
-    background: #262336;
-    color: #f9f7ff;
-    border-bottom: 0;
+    background: @window_bg_color;
+    color: @window_fg_color;
+    border-bottom: 1px solid var(--shaypr-line);
     min-height: 48px;
 }
 
-.shaypr .desk-document-bar button {
-    color: #f9f7ff;
-}
-
 .shaypr .desk-document-bar .desk-library-button {
-    background: #3c3651;
-    border-radius: 8px;
+    color: @window_fg_color;
+    background: var(--shaypr-surface);
+    border-radius: 9px;
     padding: 2px 12px;
 }
 
 .shaypr .desk-document-bar .desk-save-button {
-    background: #f4efff;
-    color: #29223d;
-    border-radius: 8px;
+    background: var(--shaypr-accent);
+    color: white;
+    border-radius: 9px;
     padding: 2px 14px;
     font-weight: 700;
 }
 
 .shaypr .desk-workbench {
-    padding: 6px 12px;
-    background: mix(@window_bg_color, var(--shaypr-accent), 0.09);
-    border-bottom: 1px solid alpha(var(--shaypr-accent), 0.35);
+    padding: 5px 12px;
+    background: var(--shaypr-surface);
+    border-bottom: 1px solid var(--shaypr-line);
 }
 
 .shaypr .desk-workbench button {
     border-radius: 8px;
 }
 
-.shaypr .canvas_scroller {
-    background: mix(@window_bg_color, @window_fg_color, 0.14);
-}
-
-.shaypr .shaypr-labelled-tools {
-    background: #302a43;
-    border-color: #5d507a;
-}
-
 .shaypr .shaypr-labelled-tools button {
-    color: #f8f4ff;
+    color: @window_fg_color;
     padding: 5px 9px;
     border-radius: 9px;
 }
 
 .shaypr .shaypr-labelled-tools button:checked {
-    background: #51436f;
+    background: var(--shaypr-accent);
     color: white;
 }

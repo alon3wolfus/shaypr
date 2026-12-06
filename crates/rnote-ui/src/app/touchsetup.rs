@@ -36,13 +36,14 @@ fn palm_measurement(tip: graphene::Point, palm: graphene::Point, right_handed: b
 pub(super) fn apply_accent(window: &RnAppWindow, accent: &str) {
     window.add_css_class("shaypr");
     window.remove_css_class("devel");
-    for class in ["accent-indigo", "accent-teal", "accent-coral"] {
+    for class in ["accent-sky", "accent-indigo", "accent-teal", "accent-coral"] {
         window.remove_css_class(class);
     }
     window.add_css_class(match accent {
         "teal" => "accent-teal",
         "coral" => "accent-coral",
-        _ => "accent-indigo",
+        "indigo" => "accent-indigo",
+        _ => "accent-sky",
     });
 }
 
@@ -128,15 +129,16 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
         }
     ));
     preferences.append(&folder);
+    let sky = gettext("Sky blue");
     let indigo = gettext("Indigo");
     let teal = gettext("Teal");
     let coral = gettext("Coral");
-    let accent = gtk4::DropDown::from_strings(&[&indigo, &teal, &coral]);
-    let colors = ["indigo", "teal", "coral"];
+    let accent = gtk4::DropDown::from_strings(&[&sky, &indigo, &teal, &coral]);
+    let colors = ["sky", "indigo", "teal", "coral"];
     let prior_accent = settings.string("editor-accent");
     accent.set_selected(colors.iter().position(|value| *value == prior_accent.as_str()).unwrap_or(0) as u32);
     accent.connect_selected_notify(clone!(#[weak] window, move |picker| {
-        apply_accent(&window, colors.get(picker.selected() as usize).copied().unwrap_or("indigo"));
+        apply_accent(&window, colors.get(picker.selected() as usize).copied().unwrap_or("sky"));
     }));
     preferences.append(&accent);
     rail.append(&preferences);
@@ -213,9 +215,10 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
         let _ = context.stroke();
         let guide_x = if preview_hand.is_active() { 0.08 } else { 0.52 };
         let (red, green, blue) = match preview_accent.selected() {
-            1 => (0.086, 0.545, 0.502),
-            2 => (0.718, 0.318, 0.388),
-            _ => (0.412, 0.341, 0.835),
+            1 => (0.412, 0.341, 0.835),
+            2 => (0.086, 0.545, 0.502),
+            3 => (0.718, 0.318, 0.388),
+            _ => (0.090, 0.404, 0.655),
         };
         context.set_source_rgba(red, green, blue, 0.22);
         context.rectangle(f64::from(width) * guide_x, f64::from(height) * 0.30, f64::from(width) * 0.40, f64::from(height) * 0.32);
@@ -354,7 +357,7 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
             move |_| {
                 let _ = settings.set_string("display-name", name.text().trim());
                 let _ = settings.set_string("default-save-folder", &folder_path.borrow());
-                let _ = settings.set_string("editor-accent", colors.get(accent.selected() as usize).copied().unwrap_or("indigo"));
+                let _ = settings.set_string("editor-accent", colors.get(accent.selected() as usize).copied().unwrap_or("sky"));
                 AdwApplicationWindowExt::set_content(&window, editor.as_ref());
                 window.set_advanced_toolbar(advanced);
                 window.set_righthanded(right.is_active());
