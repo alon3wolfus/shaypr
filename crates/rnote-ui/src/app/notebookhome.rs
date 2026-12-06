@@ -349,6 +349,7 @@ fn refresh_library(
                 ));
                 tags.set_tooltip_text(Some(&gettext("Press Enter to save tags")));
                 tile.append(&tags);
+                tile.append(&notebook_links_button(&window, &stack, settings, &file));
             }
             let preview = gtk4::Label::builder()
                 .xalign(0.0)
@@ -420,6 +421,111 @@ fn refresh_library(
             }
         }
     });
+}
+
+fn notebook_links_button(
+    window: &RnAppWindow,
+    stack: &gtk4::Stack,
+    settings: &gio::Settings,
+    source: &gio::File,
+) -> gtk4::MenuButton {
+    const KEY: &str = "notebook-links";
+    let button = gtk4::MenuButton::builder().label(gettext("Linked Notes")).build();
+    let popover = gtk4::Popover::new();
+    let rows = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+    popover.set_child(Some(&rows));
+    button.set_popover(Some(&popover));
+    let source = source.clone();
+    popover.connect_show(clone!(
+        #[weak] window, #[weak] stack, #[weak] rows,
+        #[strong] settings, #[strong] source,
+        move |popover| {
+            while let Some(child) = rows.first_child() {
+                rows.remove(&child);
+            }
+            let uri = source.uri().to_string();
+            let all: HashMap<String, Vec<String>> = settings.value(KEY).get().unwrap_or_default();
+            for link in all.get(&uri).into_iter().flatten() {
+                let target = gio::File::for_uri(link);
+                let Some(path) = target.path() else { continue; };
+                let Some(name) = path.file_stem() else { continue; };
+                let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+                let open = gtk4::Button::with_label(&name.to_string_lossy());
+                open.set_hexpand(true);
+                open.set_tooltip_text(path.to_str());
+                open.connect_clicked(clone!(
+                    #[weak] window, #[weak] stack, #[weak] popover,
+                    move |_| {
+                        let target = target.clone();
+                        popover.popdown();
+                        stack.set_visible_child_name("editor");
+                        glib::spawn_future_local(async move {
+                            window.open_file_w_dialogs(target, None, true).await;
+                        });
+                    }
+                ));
+                row.append(&open);
+                let remove = gtk4::Button::from_icon_name("list-remove-symbolic");
+                remove.set_tooltip_text(Some(&gettext("Remove link")));
+                remove.connect_clicked(clone!(
+                    #[weak] popover, #[strong] settings, #[strong] uri, #[strong] link,
+                    move |_| {
+                        let mut all: HashMap<String, Vec<String>> = settings.value(KEY).get().unwrap_or_default();
+                        if let Some(links) = all.get_mut(&uri) {
+                            links.retain(|item| item != &link);
+                            if links.is_empty() {
+                                all.remove(&uri);
+                            }
+                        }
+                        if let Err(error) = settings.set_value(KEY, &all.to_variant()) {
+                            tracing::warn!("Could not remove notebook link: {error}");
+                        }
+                        popover.popdown();
+                    }
+                ));
+                row.append(&remove);
+                rows.append(&row);
+            }
+            let add = gtk4::Button::with_label(&gettext("Link a Notebook…"));
+            add.connect_clicked(clone!(
+                #[weak] window, #[weak] popover, #[strong] source, #[strong] settings, #[strong] uri,
+                move |_| {
+                    popover.popdown();
+                    let source = source.clone();
+                    let settings = settings.clone();
+                    let uri = uri.clone();
+                    glib::spawn_future_local(async move {
+                        let filter = gtk4::FileFilter::new();
+                        filter.set_name(Some(&gettext("Shaypr notebooks")));
+                        filter.add_suffix("rnote");
+                        let picker = gtk4::FileDialog::builder()
+                            .title(gettext("Link a Notebook"))
+                            .modal(true)
+                            .default_filter(&filter)
+                            .build();
+                        picker.set_initial_folder(source.parent().as_ref());
+                        let Ok(target) = picker.open_future(Some(&window)).await else { return; };
+                        if target.equal(&source) || target.path().is_none_or(|path| {
+                            !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("rnote"))
+                        }) {
+                            return;
+                        }
+                        let mut all: HashMap<String, Vec<String>> = settings.value(KEY).get().unwrap_or_default();
+                        let links = all.entry(uri).or_default();
+                        let target = target.uri().to_string();
+                        if !links.contains(&target) {
+                            links.push(target);
+                            if let Err(error) = settings.set_value(KEY, &all.to_variant()) {
+                                tracing::warn!("Could not save notebook link: {error}");
+                            }
+                        }
+                    });
+                }
+            ));
+            rows.append(&add);
+        }
+    ));
+    button
 }
 
 fn notebook_tags(settings: &gio::Settings) -> HashMap<String, Vec<String>> {
