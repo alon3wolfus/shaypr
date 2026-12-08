@@ -3,11 +3,11 @@
 Use a scratch notebook and a copy of any PDF you annotate. For an input failure, record your writing hand, input device, selected touch mode, and whether the palm or writing tip touched first.
 
 - [ ] **First launch.** Try Skip setup and Open Existing Notebook. In a separate fresh profile, set your name, accent, and save folder. Continue to calibration and try Back, then pick Simple or Advanced. Check that the calibration surface has room for your whole hand.
-- [ ] **Palm calibration.** Write with your finger or passive stylus while moving and lifting your palm at least twice. Confirm setup reports a separate contact. Try both handedness settings and check that the faint writing region leaves room for your natural grip.
-- [ ] **Palm during writing.** Write a line, rest and shift your palm, lift your finger, then start a new line promptly. Look for a long straight connector, stray ink, delayed new strokes, or canvas movement.
-- [ ] **Multitouch and edge handling.** Switch between Write and Navigate, try panning and zooming, and verify the multitouch preference. While writing, touch the toolbar with another contact. Cross the page boundary and return. Check for an unintended button press or line connecting across the boundary.
+- [ ] **Latitude hardware · Palm calibration.** Write with your finger or passive stylus while moving and lifting your palm at least twice. Confirm setup reports a separate contact. Try both handedness settings and check that the faint writing region leaves room for your natural grip.
+- [ ] **Latitude hardware · Palm during writing.** Write a line, rest and shift your palm, lift your finger, then start a new line promptly. Look for a long straight connector, stray ink, delayed new strokes, or canvas movement.
+- [ ] **Latitude hardware · Multitouch and edge handling.** Switch between Write and Navigate, try panning and zooming, and verify the multitouch preference. While writing, touch the toolbar with another contact. Cross the page boundary and return. Check for an unintended button press or line connecting across the boundary.
 - [ ] **Palette and layout.** Try Auto with both handedness settings. Try Bottom Center and the upper positions. Check reachability and clearance, then try ruled paper, portrait and landscape, sequential pages, and book spreads.
-- [ ] **Hold-to-shape.** Draw and hold a slightly uneven line, circle, oval, rectangle, triangle, and arrow. Check that each shape previews before release, responds to adjustment, and can be undone. Write a few words to check for accidental snapping.
+- [ ] **Latitude hardware · Hold-to-shape.** Draw and hold a slightly uneven line, circle, oval, rectangle, triangle, and arrow. Check that each shape previews before release, responds to adjustment, and can be undone. Write a few words to check for accidental snapping.
 - [ ] **Notebook library.** Open and save a note from a nested folder. Check the Up control, pin ordering, recents, the current-note marker, and the typed preview. Search for words in a typed note.
 - [ ] **PDF.** Search for text on a later page of a selectable-text PDF. Check that the opened page matches. Annotate three pages and check that all three show ink in an external PDF viewer.
 - [ ] **Visual review.** Check setup and the editor in light and dark mode at your normal display scale. Note any crowded controls or labels you cannot read comfortably.
@@ -28,7 +28,18 @@ Use a scratch notebook and a copy of any PDF you annotate. For an input failure,
 - [ ] **On-page previews.** Link a photo, a PDF, and a web address to a saved note. Use the plus button next to each attachment in the editor. Check that the image, first PDF page, and web label appear as movable page content. Save and reopen.
 - [ ] **Preserve PDF text.** Import every page of a PDF with selectable text, write on several pages, then save and reopen the Shaypr note. Choose Export Annotations onto Original PDF, select the matching original, and save a new PDF. In an external viewer, verify that search and copy still find the original text and that the annotations line up. Try selecting a different source and confirm that export is refused.
 - [ ] **Separate PDF pages.** Open a three-page note and choose Export Document Pages → PDF. Check that the selected folder contains three .pdf files and that each opens as a single page.
-- [ ] **Rectangle, triangle, and arrow follow-up.** Draw a slightly uneven rectangle and triangle in one stroke each, returning near the start. For an arrow, draw the shaft toward the tip, then the two sides of the head without lifting. Pause at the end of each outline and check that it snaps before lift.
+- [ ] **Latitude hardware · Rectangle, triangle, and arrow.** Draw a slightly uneven rectangle and triangle in one stroke each, returning near the start. For an arrow, draw the shaft toward the tip, then the two sides of the head without lifting. Pause at the end of each outline and check that it snaps before lift.
 - [ ] **Rebuilt writing desk.** Check that the top bar holds notebook navigation, title, attachments, and Save. Use the second row to switch Write/Navigate and Simple/Advanced. Check that the labelled Simple dock fits and its tools work in each palette position. Open and close the size rail with Size.
 - [ ] **Unsaved work on close.** Create a scratch draft, request close twice, and confirm there is one visible prompt. Cancel and check the draft remains open. Request close again and choose Save. Verify the saved draft opens with its changes.
 - [ ] **Paper theme.** On a fresh profile, check the Sky blue accent in setup, the library, and the writing desk. Toggle light and dark appearance, then try another accent and verify that existing paper settings still display as saved.
+- [ ] **Library keyboard flow.** From the editor, press Ctrl+Shift+L. Press Ctrl+F, type a title, then Enter to open the first match. Try Escape while searching and confirm it clears the query.
+- [ ] **Library folders and filters.** Choose a root from the folder menu, open a nested folder, switch to the editor, and return. Use Refresh, Go to Library Root, and Copy Folder Path. Check modification dates and try the Filters menu, `text:word`, and `on:YYYY-MM-DD`.
+
+
+## Software checks on 8 December 2026
+
+- The workspace build and tests passed. The suite exercises ink-preserving thumbnails, touch routing, shape fitting, PDF text and annotated pages, and legacy native-file loading was checked with the CLI.
+- Two blank test notebooks rendered 180-pixel previews in about 0.04 seconds each.
+- Real OneNote sections retained editable ink, images, attachments, and page titles after native save and reopen. A notebook index and its packaged copy loaded the same ordered pages. An older exported package retained its readable page, images, and attachment. Its Aviation Pilot Training section reported an unexpected end of file.
+- DOCX and HTML passed through Open. ODT and Markdown passed through Import. Each saved a new native notebook and reopened with the expected text.
+- The five reference layouts were compared with the running GTK app. The live Latitude checks above remain open.

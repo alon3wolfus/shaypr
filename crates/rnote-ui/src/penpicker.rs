@@ -15,6 +15,8 @@ mod imp {
     #[template(resource = "/com/github/flxzt/rnote/ui/penpicker.ui")]
     pub(crate) struct RnPenPicker {
         #[template_child]
+        pub(crate) quick_colors: TemplateChild<gtk4::Grid>,
+        #[template_child]
         pub(crate) tools_box: TemplateChild<gtk4::Box>,
         #[template_child]
         pub(crate) size_toggle: TemplateChild<ToggleButton>,
@@ -124,7 +126,7 @@ impl RnPenPicker {
 
     pub(crate) fn set_advanced_tools_visible(&self, advanced: bool) {
         let imp = self.imp();
-        imp.tools_box.set_width_request(if advanced { 350 } else { 206 });
+        imp.tools_box.set_width_request(if advanced { 222 } else { 174 });
         let mode_class = "shaypr-labelled-tools";
         if self.has_css_class(mode_class) != !advanced {
             if advanced {
@@ -153,7 +155,8 @@ impl RnPenPicker {
             gettext("Pen")
         };
         imp.brush_toggle.set_tooltip_text(Some(&brush_label));
-        imp.size_toggle.set_visible(!advanced);
+        imp.size_toggle.set_label(&gettext(if advanced { "Options" } else { "Size" }));
+        imp.size_toggle.set_tooltip_text(Some(&gettext("Show settings for the selected tool")));
         imp.highlighter_toggle.set_visible(!advanced);
         imp.shaper_toggle.set_visible(advanced);
         imp.typewriter_toggle.set_visible(advanced);
@@ -163,6 +166,38 @@ impl RnPenPicker {
 
     pub(crate) fn init(&self, appwindow: &RnAppWindow) {
         let imp = self.imp();
+        let colors = appwindow.overlays().colorpicker();
+        for (index, (label, hex)) in [
+            (gettext("Black"), "#222427"),
+            (gettext("Blue"), "#3478cc"),
+            (gettext("Teal"), "#20947d"),
+            (gettext("Red"), "#cf4552"),
+            (gettext("Gold"), "#ca801a"),
+            (gettext("Purple"), "#8356ba"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let color = gtk4::gdk::RGBA::parse(hex).expect("valid palette color");
+            let dot = gtk4::DrawingArea::builder()
+                .content_width(12)
+                .content_height(12)
+                .build();
+            dot.set_draw_func(move |_, context, width, height| {
+                context.set_source_rgba(
+                    color.red().into(), color.green().into(), color.blue().into(), 1.0,
+                );
+                context.arc(
+                    f64::from(width) / 2.0, f64::from(height) / 2.0, 5.0, 0.0,
+                    std::f64::consts::TAU,
+                );
+                let _ = context.fill();
+            });
+            let button = gtk4::Button::builder().child(&dot).tooltip_text(label).build();
+            button.add_css_class("flat");
+            button.connect_clicked(clone!(#[weak] colors, move |_| colors.set_stroke_color(color)));
+            imp.quick_colors.attach(&button, (index % 3) as i32, (index / 3) as i32, 1, 1);
+        }
 
         imp.size_toggle.connect_toggled(clone!(#[weak] appwindow, move |_| {
             appwindow.refresh_toolbar();

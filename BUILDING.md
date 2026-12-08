@@ -293,3 +293,15 @@ The `CodeLLDB` extension can be used to debug from within the editor.
 A `.code-workspace` workspace file is provided in the repository root that contains various configurations, tasks, etc..
 Open the repository as workspace and then select "debug ui" in the "Run and Debug" panel to debug with lldb.
 Then it is possible to set breakpoints, inspect variables, and so on while the app is running.
+
+## Document import
+
+Shaypr reads OneNote sections, notebooks and packages directly. Install Python 3 on the target system to enable editable text import from DOCX, ODT and HTML. Markdown import uses the document source directly.
+
+## Install Shaypr on Linux
+
+From a checkout, run `./install.sh` as your desktop user after installing the build dependencies above. The installer places the executable in `~/.local/bin` and registers Shaypr in the XDG applications directory. Launch it with `rofi -show drun`. You can pass an absolute prefix for an isolated installation. With a custom prefix, add its `share` directory to `XDG_DATA_DIRS` for launcher discovery.
+
+On Arch Linux, run `makepkg -si` from the checkout root. To build without installing, run `makepkg`, then install the resulting archive with `sudo pacman -U ./shaypr-0.14.2-2-x86_64.pkg.tar.zst` on x86-64. This checkout-based recipe packages current source edits. A downloadable pacman repository can be hosted independently of the AUR using `repo-add` and a signed repository configured in `pacman.conf`.
+
+The installed application uses the `io.github.alon3wolfus.Shaypr` settings profile. Existing development and upstream Rnote preferences remain under their respective application IDs.

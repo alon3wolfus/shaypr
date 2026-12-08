@@ -42,11 +42,46 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
     controls.append(&new);
     body.append(&controls);
     let search = gtk4::SearchEntry::builder()
-        .placeholder_text(gettext("Filter by title or #tag"))
+        .placeholder_text(gettext("Filter notebooks"))
         .build();
-    body.append(&search);
+    search.set_hexpand(true);
+    let search_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    search_bar.append(&search);
+    let filters = gio::Menu::new();
+    for (label, term) in [
+        (gettext("Pinned Notes"), "is:pinned"),
+        (gettext("Recent Notes"), "is:recent"),
+        (gettext("Linked PDFs"), "has:pdf"),
+        (gettext("Linked Audio"), "has:audio"),
+        (gettext("Web Links"), "has:web"),
+    ] {
+        let item = gio::MenuItem::new(Some(&label), None);
+        item.set_action_and_target_value(Some("win.library-quick-filter"), Some(&term.to_variant()));
+        filters.append_item(&item);
+    }
+    let filter_menu = gtk4::MenuButton::builder()
+        .label(gettext("Filters"))
+        .menu_model(&filters)
+        .build();
+    search_bar.append(&filter_menu);
+    body.append(&search_bar);
+    let quick_filter = gio::SimpleAction::new("library-quick-filter", Some(glib::VariantTy::STRING));
+    quick_filter.connect_activate(clone!(#[weak] search, move |_, parameter| {
+        if let Some(term) = parameter.and_then(|value| value.str()) {
+            let current = search.text();
+            let mut terms = current.split_whitespace().collect::<Vec<_>>();
+            if terms.contains(&term) {
+                terms.retain(|word| *word != term);
+            } else {
+                terms.push(term);
+            }
+            search.set_text(&terms.join(" "));
+            search.grab_focus();
+        }
+    }));
+    window.add_action(&quick_filter);
     search.set_tooltip_text(Some(&gettext(
-        "Use #tag, after:YYYY-MM-DD, before:YYYY-MM-DD, has:photo, or has:vector",
+        "Use #tag, text:word, is:pinned, is:recent, on:YYYY-MM-DD, after:YYYY-MM-DD, before:YYYY-MM-DD, has:photo, has:vector, has:pdf, has:audio, or has:web",
     )));
     if let Some(settings) = window.app().app_settings() {
         install_saved_searches(&body, &search, &settings);
@@ -56,7 +91,24 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
     folder_bar.append(&up);
     let folder_name = gtk4::Label::new(None);
     folder_name.set_ellipsize(gtk4::pango::EllipsizeMode::Start);
+    folder_name.set_hexpand(true);
+    folder_name.set_xalign(0.0);
     folder_bar.append(&folder_name);
+    let folder_actions = gio::Menu::new();
+    for (label, action) in [
+        (gettext("Refresh Folder"), "win.library-refresh"),
+        (gettext("Go to Library Root"), "win.library-root"),
+        (gettext("Copy Folder Path"), "win.library-copy-path"),
+        (gettext("Choose Library Folder…"), "win.library-choose-root"),
+    ] {
+        folder_actions.append(Some(&label), Some(action));
+    }
+    let folder_menu = gtk4::MenuButton::builder()
+        .icon_name("view-more-symbolic")
+        .tooltip_text(gettext("Library folder actions"))
+        .menu_model(&folder_actions)
+        .build();
+    folder_bar.append(&folder_menu);
     body.append(&folder_bar);
     let status = gtk4::Label::new(None);
     status.set_xalign(0.0);
@@ -78,7 +130,31 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
         .vexpand(true)
         .build();
     body.append(&scroller);
-    home.append(&body);
+    let library_split = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    let navigation = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    navigation.add_css_class("library-navigation");
+    navigation.set_width_request(136);
+    for (label, query) in [
+        (gettext("All Notebooks"), ""),
+        (gettext("Pinned"), "is:pinned"),
+        (gettext("Recent"), "is:recent"),
+    ] {
+        let button = gtk4::Button::with_label(&label);
+        button.add_css_class("flat");
+        button.connect_clicked(clone!(#[weak] search, move |_| search.set_text(query)));
+        navigation.append(&button);
+    }
+    let navigation_spacer = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    navigation_spacer.set_vexpand(true);
+    navigation.append(&navigation_spacer);
+    let settings_button = gtk4::Button::with_label(&gettext("Settings"));
+    settings_button.set_action_name(Some("win.open-settings"));
+    settings_button.add_css_class("flat");
+    navigation.append(&settings_button);
+    library_split.append(&navigation);
+    body.set_hexpand(true);
+    library_split.append(&body);
+    home.append(&library_split);
     stack.add_named(&home, Some("library"));
     AdwApplicationWindowExt::set_content(window, Some(&stack));
 
@@ -93,6 +169,37 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
         stack.set_visible_child_name("library");
     }));
     window.add_action(&show_library);
+    window.app().set_accels_for_action("win.notebook-home", &["<Ctrl><Shift>l"]);
+    let search_library = gio::SimpleAction::new("search-library", None);
+    search_library.connect_activate(clone!(#[weak] stack, #[weak] search, move |_, _| {
+        if stack.root().is_some() {
+            stack.set_visible_child_name("library");
+            search.grab_focus();
+        }
+    }));
+    window.add_action(&search_library);
+    window.app().set_accels_for_action("win.search-library", &["<Ctrl>f"]);
+    let library_keys = gtk4::EventControllerKey::new();
+    library_keys.set_propagation_phase(gtk4::PropagationPhase::Capture);
+    library_keys.connect_key_pressed(clone!(
+        #[weak] search_library, #[weak] show_library,
+        #[upgrade_or] glib::Propagation::Proceed,
+        move |_, key, _, modifiers| {
+            use gtk4::gdk::{Key, ModifierType};
+            if !modifiers.contains(ModifierType::CONTROL_MASK)
+                || modifiers.intersects(ModifierType::ALT_MASK | ModifierType::SUPER_MASK)
+            {
+                return glib::Propagation::Proceed;
+            }
+            match key.to_lower() {
+                Key::f if !modifiers.contains(ModifierType::SHIFT_MASK) => search_library.activate(None),
+                Key::l if modifiers.contains(ModifierType::SHIFT_MASK) => show_library.activate(None),
+                _ => return glib::Propagation::Proceed,
+            }
+            glib::Propagation::Stop
+        }
+    ));
+    stack.add_controller(library_keys);
     if let Some(settings) = window.app().app_settings() {
         let attachments = notebook_links_button(window, &stack, &settings, None);
         attachments.set_label("");
@@ -119,7 +226,7 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
 
     open.connect_clicked(clone!(#[weak] window, #[weak] stack, move |_| {
         glib::spawn_future_local(async move {
-            let picker = gtk4::FileDialog::builder().title(gettext("Open Notebook")).modal(true).build();
+            let picker = gtk4::FileDialog::builder().title(gettext("Open File")).modal(true).build();
             if let Some(folder) = library_folder(&window) {
                 picker.set_initial_folder(Some(&gio::File::for_path(folder)));
             }
@@ -138,7 +245,35 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
             row.child().is_some_and(|card| matches_search(&card.widget_name().to_lowercase(), &query))
         }
     ));
+    search.connect_map(|search| {
+        glib::idle_add_local_once(clone!(#[weak] search, move || {
+            if search.is_mapped() {
+                search.grab_focus();
+            }
+        }));
+    });
     search.connect_search_changed(clone!(#[weak] grid, move |_| grid.invalidate_filter()));
+    search.connect_stop_search(|search| search.set_text(""));
+    search.connect_activate(clone!(#[weak] grid, move |search| {
+        if search.text().trim().is_empty() {
+            return;
+        }
+        // Ensure the result corresponds to the current entry even before GTK's search debounce.
+        grid.invalidate_filter();
+        let mut index = 0;
+        while let Some(row) = grid.child_at_index(index) {
+            if row.is_child_visible() && let Some(card) = row.child() {
+                let button = card.clone().downcast::<gtk4::Button>().ok().or_else(|| {
+                    card.first_child()?.downcast::<gtk4::Button>().ok()
+                });
+                if let Some(button) = button {
+                    button.emit_clicked();
+                    break;
+                }
+            }
+            index += 1;
+        }
+    }));
 
     let revision = Rc::new(Cell::new(0_u64));
     let directory = Rc::new(RefCell::new(None::<PathBuf>));
@@ -157,11 +292,45 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
         }
     ));
     let home_navigation = navigate.clone();
-    stack.connect_visible_child_name_notify(move |stack| {
+    stack.connect_visible_child_name_notify(clone!(#[strong] directory, move |stack| {
         if stack.visible_child_name().as_deref() == Some("library") {
-            home_navigation(None);
+            let current = directory.borrow().clone();
+            home_navigation(current);
         }
-    });
+    }));
+    for (name, keep_folder) in [("library-refresh", true), ("library-root", false)] {
+        let action = gio::SimpleAction::new(name, None);
+        action.connect_activate(clone!(#[strong] directory, #[strong] navigate, move |_, _| {
+            let target = if keep_folder { directory.borrow().clone() } else { None };
+            navigate(target);
+        }));
+        window.add_action(&action);
+    }
+    let copy_path = gio::SimpleAction::new("library-copy-path", None);
+    copy_path.connect_activate(clone!(#[weak] window, #[strong] directory, move |_, _| {
+        if let Some(path) = directory.borrow().as_ref() {
+            window.clipboard().set_text(&path.to_string_lossy());
+        }
+    }));
+    window.add_action(&copy_path);
+    let choose_root = gio::SimpleAction::new("library-choose-root", None);
+    choose_root.connect_activate(clone!(#[weak] window, #[strong] directory, #[strong] navigate, move |_, _| {
+        let Some(settings) = window.app().app_settings() else { return; };
+        let current = directory.borrow().as_ref().map(gio::File::for_path);
+        let navigate = navigate.clone();
+        glib::spawn_future_local(async move {
+            let chooser = gtk4::FileDialog::builder().title(gettext("Choose Library Folder")).modal(true).build();
+            chooser.set_initial_folder(current.as_ref());
+            if let Ok(file) = chooser.select_folder_future(Some(&window)).await
+                && let Some(path) = file.path()
+                && let Some(path) = path.to_str()
+                && settings.set_string("library-root-folder", path).is_ok()
+            {
+                navigate(None);
+            }
+        });
+    }));
+    window.add_action(&choose_root);
     up.connect_clicked({
         let navigate = navigate.clone();
         move |_| {
@@ -181,8 +350,11 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
 
 fn library_folder(window: &RnAppWindow) -> Option<PathBuf> {
     window.app().app_settings()
-        .map(|settings| PathBuf::from(settings.string("default-save-folder").as_str()))
-        .filter(|path| path.is_dir())
+        .and_then(|settings| {
+            ["library-root-folder", "default-save-folder"].into_iter()
+                .map(|key| PathBuf::from(settings.string(key).as_str()))
+                .find(|path| path.is_dir())
+        })
         .or_else(|| window.sidebar().workspacebrowser().dir_list_dir())
 }
 
@@ -280,6 +452,8 @@ fn refresh_library(
         let current = window.active_tab_canvas().and_then(|canvas| canvas.output_file());
         let mut previews = Vec::new();
         let saved_tags = settings.as_ref().map(notebook_tags).unwrap_or_default();
+        let attachments: HashMap<String, Vec<String>> = settings.as_ref()
+            .and_then(|settings| settings.value(NOTEBOOK_LINKS_KEY).get()).unwrap_or_default();
         for (path, kind) in entries {
             let modified = async_fs::metadata(&path).await.ok()
                 .and_then(|info| info.modified().ok())
@@ -294,9 +468,23 @@ fn refresh_library(
             let tile = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
             tile.set_tooltip_text(path.to_str());
             let mut key = display.replace('\n', " ");
-            if let Some(modified) = modified {
+            if let Some(modified) = &modified {
                 key.push_str("\ndate:");
                 key.push_str(modified.as_str());
+            }
+            let file = gio::File::for_path(path);
+            let uri = file.uri();
+            for (filter, list) in [("is:pinned", &pinned), ("is:recent", &recent)] {
+                if list.iter().any(|entry| entry.as_str() == uri.as_str()) {
+                    key.push('\n');
+                    key.push_str(filter);
+                }
+            }
+            if let Some(links) = attachments.get(uri.as_str()) {
+                for kind in links.iter().filter_map(|link| linked_file_kind(link)).collect::<HashSet<_>>() {
+                    key.push('\n');
+                    key.push_str(kind);
+                }
             }
             tile.set_widget_name(&key);
             let card = gtk4::Button::new();
@@ -319,7 +507,6 @@ fn refresh_library(
             title.set_xalign(0.0);
             title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
             cover.append(&title);
-            let file = gio::File::for_path(path);
             let kind = if current.as_ref().is_some_and(|current| current.equal(&file)) {
                 gettext("Current notebook")
             } else {
@@ -329,6 +516,13 @@ fn refresh_library(
             detail.set_xalign(0.0);
             detail.add_css_class("dim-label");
             cover.append(&detail);
+            if let Some(modified) = modified {
+                let stamp = gtk4::Label::new(Some(modified.as_str()));
+                stamp.set_xalign(0.0);
+                stamp.add_css_class("dim-label");
+                stamp.set_tooltip_text(Some(&gettext("Last modified")));
+                cover.append(&stamp);
+            }
             card.set_child(Some(&cover));
             tile.append(&card);
             if let Some(settings) = &settings {
@@ -393,10 +587,10 @@ fn refresh_library(
             }
             let Ok((bytes, _)) = file.load_bytes_future().await else { continue; };
             let Ok(note) = rnote_engine::engine::EngineSnapshot::load_from_rnote_bytes(bytes.to_vec()).await else { continue; };
+            let text = note.typed_text();
             if let Some(preview) = preview.upgrade()
                 && revision.get() == generation
             {
-                let text = note.typed_text();
                 let snippet: String = text.split_whitespace().flat_map(|word| word.chars().chain([' '])).take(160).collect();
                 if !snippet.is_empty() {
                     preview.set_text(snippet.trim_end());
@@ -408,6 +602,10 @@ fn refresh_library(
             {
                 use rnote_engine::strokes::Stroke;
                 let mut key = tile.widget_name().to_string();
+                if !text.trim().is_empty() {
+                    key.push_str("\ntext:");
+                    key.push_str(&text.split_whitespace().collect::<Vec<_>>().join(" "));
+                }
                 for (name, present) in [
                     ("has:photo", note.stroke_components.values().any(|stroke| matches!(stroke.as_ref(), Stroke::BitmapImage(_)))),
                     ("has:vector", note.stroke_components.values().any(|stroke| matches!(stroke.as_ref(), Stroke::VectorImage(_)))),
@@ -420,11 +618,9 @@ fn refresh_library(
                 tile.set_widget_name(&key);
                 grid.invalidate_filter();
             }
-            let render = {
-                let mut engine = rnote_engine::Engine::default();
-                let _ = engine.load_snapshot(note);
-                engine.generate_thumbnail(256, rnote_engine::engine::export::SelectionExportFormat::Png)
-            };
+            let render = rnote_engine::Engine::generate_snapshot_thumbnail(
+                &note, 256, rnote_engine::engine::export::SelectionExportFormat::Png,
+            );
             if let Ok(Ok(Some(bytes))) = render.await
                 && revision.get() == generation
                 && let (Some(thumbnail), Some(glyph)) = (thumbnail.upgrade(), glyph.upgrade())
@@ -899,6 +1095,18 @@ fn set_tag_filter_key(card: &gtk4::Box, tags: &[String]) {
     card.set_widget_name(&key);
 }
 
+fn linked_file_kind(uri: &str) -> Option<&'static str> {
+    if web_link_label(uri).is_some() {
+        return Some("has:web");
+    }
+    let path = gio::File::for_uri(uri).path()?;
+    match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "pdf" => Some("has:pdf"),
+        "wav" | "ogg" | "opus" | "mp3" | "flac" | "m4a" => Some("has:audio"),
+        _ => None,
+    }
+}
+
 fn matches_search(key: &str, query: &str) -> bool {
     let mut lines = key.lines();
     let title = lines.next().unwrap_or_default();
@@ -908,7 +1116,11 @@ fn matches_search(key: &str, query: &str) -> bool {
             date.is_some_and(|date| date >= bound)
         } else if let Some(bound) = term.strip_prefix("before:") {
             date.is_some_and(|date| date <= bound)
-        } else if term.starts_with('#') || term.starts_with("has:") {
+        } else if let Some(day) = term.strip_prefix("on:") {
+            date == Some(day)
+        } else if let Some(word) = term.strip_prefix("text:") {
+            !word.is_empty() && lines.clone().filter_map(|line| line.strip_prefix("text:")).any(|text| text.contains(word))
+        } else if term.starts_with('#') || term.starts_with("has:") || term.starts_with("is:") {
             lines.clone().any(|value| value == term)
         } else {
             title.contains(term)
@@ -989,6 +1201,17 @@ fn install_saved_searches(body: &gtk4::Box, search: &gtk4::SearchEntry, settings
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn combines_new_library_search_facets() {
+        let key = "lecture\ndate:2026-12-06\nis:pinned\nis:recent\nhas:pdf\nhas:audio\nhas:web\ntext:pressure and friction";
+        assert!(super::matches_search(key, "lecture is:pinned is:recent has:pdf has:audio has:web text:friction on:2026-12-06"));
+        assert!(!super::matches_search(key, "text:friction on:2026-12-07"));
+        assert!(!super::matches_search(key, "text:"));
+        assert_eq!(super::linked_file_kind("file:///tmp/Slides.PDF"), Some("has:pdf"));
+        assert_eq!(super::linked_file_kind("file:///tmp/Recording.ogg"), Some("has:audio"));
+        assert_eq!(super::linked_file_kind("https://example.org/"), Some("has:web"));
+    }
+
     #[test]
     fn only_accepts_public_web_link_schemes_without_credentials() {
         assert_eq!(super::web_link_label("https://example.com/notes?q=text").as_deref(), Some("example.com/notes"));

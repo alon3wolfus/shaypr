@@ -31,6 +31,8 @@ pub(crate) struct RnAppWindow {
     pub(crate) allow_multitouch: Cell<bool>,
     pub(crate) advanced_toolbar: Cell<bool>,
     pub(crate) focus_mode: Cell<bool>,
+    pub(crate) pen_palette_visible: Cell<bool>,
+    pub(crate) settings_dialog: RefCell<Option<adw::Dialog>>,
     pub(crate) devel_mode: Cell<bool>,
     pub(crate) visual_debug: Cell<bool>,
 
@@ -53,6 +55,10 @@ pub(crate) struct RnAppWindow {
     pub(crate) tabbar: TemplateChild<adw::TabBar>,
     #[template_child]
     pub(crate) overlays: TemplateChild<RnOverlays>,
+    #[template_child]
+    pub(crate) page_bar: TemplateChild<gtk4::Box>,
+    #[template_child]
+    pub(crate) page_rail: TemplateChild<gtk4::ScrolledWindow>,
 }
 
 impl Default for RnAppWindow {
@@ -72,6 +78,8 @@ impl Default for RnAppWindow {
             allow_multitouch: Cell::new(false),
             advanced_toolbar: Cell::new(false),
             focus_mode: Cell::new(false),
+            pen_palette_visible: Cell::new(true),
+            settings_dialog: RefCell::new(None),
             devel_mode: Cell::new(false),
             visual_debug: Cell::new(false),
 
@@ -88,6 +96,8 @@ impl Default for RnAppWindow {
             sidebar: TemplateChild::<RnSidebar>::default(),
             tabbar: TemplateChild::<adw::TabBar>::default(),
             overlays: TemplateChild::<RnOverlays>::default(),
+            page_bar: TemplateChild::default(),
+            page_rail: TemplateChild::default(),
         }
     }
 }

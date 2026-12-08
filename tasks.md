@@ -5,55 +5,34 @@
 - [x] ~~Add optional display name, default save folder, and Skip setup.~~
 - [x] ~~Test the polish and touch changes, push them, and reopen with a clean first-run profile.~~
 
-- [x] ~~Compare open file formats and verify an editable Xournal++ round trip.~~ Use PDF for page documents, XOPP for handwriting interchange, and the native file for Shaypr editing state.
-- [x] ~~Export each document page as its own .pdf file.~~
-
 ## Still open from the earlier backlog
 
 - [ ] Verify palm calibration and multitouch on the Latitude.
-- [x] ~~Preserve source text and existing OCR when exporting ink onto a matching original PDF.~~ The dedicated export uses original page contents and adds a separate annotation layer. It requires a full import made with a current build, the matching original PDF, and unrotated, unencrypted pages.
+- [x] Preserve original text/OCR and keep annotation-only PDF export compact. Use **Export Annotations onto Original PDF**.
 - [x] ~~Profile undo on long PDF documents.~~ An 80-page synthetic PDF took about 2.1 ms in the engine undo call; asynchronous rendering is outside that measurement.
 - [x] ~~Verify that page settings survive save and reopen.~~
 - [x] ~~Add front/back stacking controls for selected objects.~~
 
 ## Notebook interface and shape tools
 
-- [x] ~~Separate the notebook home from the writing desk and add pinned, recent, and folder views.~~
-- [x] ~~Show the current notebook and a typed text preview in the library.~~
-- [x] ~~Add artwork and handwriting thumbnails to notebook previews.~~
-- [x] ~~Compact the Simple writing controls and use the Shaypr accent for active tools.~~
-- [x] ~~Keep the file browser collapsed on fresh profiles and size the Simple rail to the active tool.~~
+- [x] Provide a collapsible notebook browser, a page list, and notebook previews.
+- [x] Give the page the most space with a single toolbar row and a floating pen palette.
 - [x] ~~Prototype hold-to-shape with geometric line and circle fitting, a stationary-tip trigger, and adjustable snapping before release.~~
 
 ### Local notebook features inspired by iPad Notes
 
 - [x] ~~Add persistent pins for notes in the current folder.~~
-- [x] ~~Add notebook sorting by title, recently edited, or recently created.~~
-- [x] ~~Add a persistent recent notes list for opened and newly saved native notes.~~
-- [x] ~~Browse nested local folders from the library and navigate back to its root.~~ [Folders and pinning](https://support.apple.com/en-hk/guide/ipad/ipadc44c8c4a/ipados)
-- [x] ~~Add local notebook tags and filtering by tag.~~
-- [x] ~~Save library searches by title, tags, modification dates, and bitmap or vector content.~~ [Tags](https://support.apple.com/en-gb/guide/ipad/ipadf688557f/26/ipados/26) · [Smart Folders](https://support.apple.com/en-gb/guide/ipad/ipad0a267d6e/ipados)
+- [x] Add local folders, recent notes, and sort controls. [Folders and pinning](https://support.apple.com/en-hk/guide/ipad/ipadc44c8c4a/ipados)
+- [x] Add tags, tag filtering, and saved searches using tags, dates, and attachment types. [Tags](https://support.apple.com/en-gb/guide/ipad/ipadf688557f/26/ipados/26) · [Smart Folders](https://support.apple.com/en-gb/guide/ipad/ipad0a267d6e/ipados)
 - [x] ~~Add quick filename search in the notebook browser.~~
-- [x] ~~Index note names and typed text locally in the active notebook folder.~~
-- [x] ~~Evaluate offline OCR for scanned pages and handwriting search.~~ Printed sample measured at 96.1% ordered word similarity in 0.95 s on a single 180 DPI page using installed Tesseract English data. The handwritten lecture sample produced largely unusable text in both a screenshot crop and a native render. Keep printed scan OCR and handwriting recognition as separate features. [Handwriting](https://support.apple.com/guide/ipad/add-drawings-and-handwriting-ipada87a6078/ipados)
-- [x] ~~Add title, heading, and body presets and toggleable typed checklist items.~~
-- [x] ~~Insert a table from tab-separated values as editable text cells and grid lines.~~
-- [x] ~~Fold or unfold the body below the first line of a typed block.~~ Native files preserve the fold and search and Markdown include hidden text. [Formatting](https://support.apple.com/en-in/guide/ipad/ipad99e3f0bb/ipados)
-- [x] ~~Link local notebooks from their library cards.~~ Links currently belong to the local profile and follow file paths.
-- [x] ~~Link local photos, PDFs, and files from notebook cards and preview photo thumbnails.~~
-- [x] ~~Preview the first page of a linked PDF on the notebook card.~~
-- [x] ~~Show the host and path of pasted web links on notebook cards.~~ The preview is derived locally from the URL.
-- [x] ~~Make the active notebook’s Links & Files previews available from the writing toolbar.~~
-- [x] ~~Insert linked photo and PDF previews, or text labels for other links and files, onto the page.~~ Open the source from Links & Files. [Attachments and Quick Note](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
-- [x] ~~Add Quick Note capture from the library, the editor menu, and a keyboard shortcut.~~
-- [x] ~~Crop and correct the perspective of an imported document photo before inserting it.~~ Uses an existing image file as input. [Capture](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
-- [x] ~~Add local audio recording and playback.~~ Capture uses installed FFmpeg and the default PulseAudio-compatible microphone. Playback uses GTK media controls.
-- [x] ~~Evaluate optional offline audio transcription.~~ Compare a quantized Whisper.cpp model for batch lecture transcription with a small Vosk model for live single-language captions. Both can run locally on CPU. The installed FFmpeg has neither a Whisper nor an ASR filter, and neither standalone recognizer or model was available locally, so accuracy and speed are unmeasured. Prototype batch mode against a short consented recording before adding a model download or a live capture path. [Whisper.cpp](https://github.com/ggml-org/whisper.cpp) · [Vosk models](https://alphacephei.com/vosk/models)
+- [x] Index note names and typed text locally. Offline OCR was evaluated separately in the OCR prototype. [Handwriting](https://support.apple.com/guide/ipad/add-drawings-and-handwriting-ipada87a6078/ipados)
+- [x] Add text presets, checklists, tables, and collapsible headings alongside handwriting. [Formatting](https://support.apple.com/en-in/guide/ipad/ipad99e3f0bb/ipados)
+- [x] Add links between notes and previews for pasted links, photos, PDFs, and files. [Attachments and Quick Note](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
+- [x] Add quick note capture and crop/perspective correction for document photos. [Capture](https://support.apple.com/en-gb/guide/ipad/ipadfeea407c/26/ipados/26)
+- [x] Add local audio recording and playback. Offline transcription was evaluated separately. [Audio recording](https://support.apple.com/guide/ipad/record-and-transcribe-audio-ipadd0bde806/ipados)
 - [x] ~~Add Markdown export for typed notes.~~
-- [x] ~~Verify that PDF export includes every annotated page.~~ Covered by a three-page import, annotation, export and raster check. [Export](https://support.apple.com/en-gb/guide/ipad/ipad50c393a8/26/ipados/26)
-- [x] ~~Evaluate local note locking and optional equation evaluation.~~
-  - A password prompt over a regular note would leave plaintext on disk. A viable locked format needs a versioned encrypted container, authenticated encryption through a maintained library, a memory-hard password KDF, and explicit handling of autosave, thumbnails, search indexes, and attachments. The current native save and autosave paths would both need to write that container. [OWASP cryptographic storage](https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html) · [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
-  - For typed arithmetic, start with an explicit Evaluate Selection action using a numeric expression parser such as meval. Limit input length, reject non-finite results, and insert the result only through ordinary undoable text editing. Handwritten math requires a separate recognizer. [meval](https://github.com/rekka/meval-rs)
+- [x] Verify that PDF export includes every annotated page. [Export](https://support.apple.com/en-gb/guide/ipad/ipad50c393a8/26/ipados/26)
+- [x] Evaluate local note locking and optional equation evaluation. [Notes features](https://support.apple.com/en-lamr/118442)
 
 ## Shaypr visual direction and shape feedback
 
@@ -64,16 +43,14 @@
 ## Design rethink and user-reported friction
 
 - [x] ~~Find and record concrete note-app gripes before comparing visual directions.~~
-- [x] ~~Stop strokes at the canvas boundary and suppress new toolbar touches while writing. Re-entry is covered by a routing test.~~
-- [ ] Verify toolbar protection with simultaneous contacts on the Latitude. [Xournal++ edge and stroke report](https://github.com/xournalpp/xournalpp/issues/875)
-- [x] ~~Put a clear Write/Navigate switch on the main tool surface and exercise the transition with simulated overlapping contacts.~~ [Xournal++ touch-toggle request](https://github.com/xournalpp/xournalpp/issues/6479)
-- [x] ~~Offer persistent palette positions with an automatic position opposite the writing hand.~~
-- [ ] Verify palette reachability and clearance with both hands on the Latitude. [Rnote palette positioning report](https://github.com/flxzt/rnote/issues/1891)
-- [x] ~~Confirm workspace removal and make it clear whether the action removes a shortcut or files.~~ [Rnote confirmation request](https://github.com/flxzt/rnote/issues/1866)
-- [x] ~~Include local PDF text in search results and open matches at the matching page.~~ Uses optional pdftotext and opens the first matching page in a new annotation tab. [Joplin PDF search request](https://github.com/laurent22/joplin/issues/485)
+- [x] Stop strokes across a boundary re-entry and guard toolbar input. See the live Latitude check in tests.md. [Xournal++ edge and stroke report](https://github.com/xournalpp/xournalpp/issues/875)
+- [x] Place Write/Navigate on the main tool surface and defer mode changes until current contacts lift. [Xournal++ touch-toggle request](https://github.com/xournalpp/xournalpp/issues/6479)
+- [x] Offer Auto, Bottom Center, Top Left and Top Right palette positions. [Rnote palette positioning report](https://github.com/flxzt/rnote/issues/1891)
+- [x] Confirm workspace removal and explain that the action removes only a shortcut. [Rnote confirmation request](https://github.com/flxzt/rnote/issues/1866)
+- [x] Include local PDF text in search results and open matches at the matching page. [Joplin PDF search request](https://github.com/laurent22/joplin/issues/485)
 - [x] ~~Shortlist distinct themes from real note apps.~~
-- [x] ~~Apply the notebook library and writing-desk direction, with optional preferences and a separate full-window calibration step.~~
-- [x] ~~Verify that a normal desktop close completes before opening one fresh Shaypr window.~~ If a save prompt keeps a window open, leave it in place.
+- [x] Use the five local references for the writing desk, palette, notebook and page navigation, sidebar, and Settings. Keep the existing guided first-run flow.
+- [x] Use the normal Quit action between graphical test sessions.
 
 ### Theme shortlist
 
@@ -336,15 +313,3 @@ TAKE NOTES ON THE ABOVE and first of all plan out ur ideas in redesign.md, go th
 as for the grips regarding things , ive put it in gripes.md
 
 also reduce the time to disappear the region to even lower its happening very often that my touches are ignored cause the square is taking too long to disappear, even tho its all the way on the left side of the written stuff
-## Latest review
-- [x] ~~Apply a Notability-inspired paper theme to the editor, library, and setup.~~ Verified the desk in light and dark modes.
-- [x] ~~Show one visible close confirmation and preserve drafts when saving fails.~~ Verified that keyboard cancellation returns to the draft and a later close opens the prompt again.
-- [x] ~~Use JetBrains Mono for the interface and verify the writing desk layout.~~ Uses the locally installed Nerd Font variant when available.
-- [x] ~~Fix rectangle, triangle, and arrow recognition from sparse and uneven touch input.~~ Touch-stroke regression tests exercise snapping and commit.
-- [x] ~~Rebuild the writing desk shell with separate notebook and writing rows, a labelled touch dock, and a dedicated Library route.~~
-
-- [x] ~~Review both supplied design references and rank the proposed features in redesign.md.~~
-- [x] ~~Review and prioritize the future ideas in~~ [redesign.md](redesign.md). The next verification pass prioritizes real touchscreen input, followed by PDF timing and visual review.
-- [x] ~~Extend hold-to-snap with ellipses, triangles, rectangles, and arrows.~~
-- [ ] Verify all hold-to-snap shapes on the Latitude.
-- [x] ~~Cut the touch-region release time and accept obvious restarts away from the palm sooner.~~

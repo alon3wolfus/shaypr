@@ -2,8 +2,10 @@
 mod actions;
 mod appsettings;
 mod docscan;
+mod document_import;
 mod imp;
 mod table;
+mod writing_desk;
 
 // Imports
 use crate::{
@@ -243,6 +245,7 @@ impl RnAppWindow {
         // actions and settings AFTER widget inits
         self.setup_icon_theme();
         self.setup_actions();
+        self.setup_writing_desk();
         self.setup_action_accels();
         self.protect_controls_during_touch_writing();
 
@@ -617,8 +620,9 @@ impl RnAppWindow {
                 .remove_css_class("unsaved_changes");
         }
 
-        self.main_header().main_title().set_title(&title);
-        self.main_header().main_title().set_subtitle(&subtitle);
+        let window_title = self.main_header().main_title();
+        window_title.set_title(&title);
+        window_title.set_tooltip_text(Some(&subtitle));
     }
 
     pub(crate) fn record_recent_note(&self, file: &gio::File) {
@@ -647,6 +651,9 @@ impl RnAppWindow {
             .await
         {
             Ok(true) => {
+                if let Some(action) = self.lookup_action("show-editor") {
+                    action.activate(None);
+                }
                 self.overlays().progressbar_finish();
             }
             Ok(false) => {
@@ -656,7 +663,7 @@ impl RnAppWindow {
                 error!("Opening file with dialogs failed, Err: {e:?}");
 
                 self.overlays()
-                    .dispatch_toast_error(&gettext("Opening file failed"));
+                    .dispatch_toast_error(&format!("{}: {e:#}", gettext("Opening file failed")));
                 self.overlays().progressbar_abort();
             }
         }
@@ -773,6 +780,14 @@ impl RnAppWindow {
                     .canvas();
                 dialogs::import::dialog_import_pdf_w_prefs(self, &canvas, input_file, target_pos)
                     .await?
+            }
+            FileType::OneNoteFile => {
+                self.import_onenote(&input_file).await?;
+                true
+            }
+            FileType::DocumentTextFile => {
+                self.import_document_text(&input_file).await?;
+                true
             }
             FileType::PlaintextFile => {
                 let canvas = self
@@ -1039,7 +1054,6 @@ impl RnAppWindow {
 
         self.main_header().set_advanced_toolbar_label(advanced);
         picker.set_advanced_tools_visible(advanced);
-        sidebar.sidebar_stack().set_vhomogeneous(advanced);
         let size_rail = overlays.sidebar_scroller();
         size_rail.set_min_content_height(if advanced { 240 } else { -1 });
         size_rail.set_vexpand(advanced);
@@ -1048,11 +1062,11 @@ impl RnAppWindow {
         } else {
             self.add_css_class("compact-writing-tools");
         }
-        picker.set_visible(!focus_mode);
-        overlays.colorpicker().set_visible(advanced && !focus_mode);
+        picker.set_visible(!focus_mode && self.imp().pen_palette_visible.get());
+        overlays.colorpicker().set_visible(advanced && picker.is_visible());
         overlays.sidebar_box().set_visible(
-            !focus_mode && (advanced || (picker.size_controls_open()
-                && matches!(pen_style, PenStyle::Brush | PenStyle::Eraser))),
+            picker.is_visible() && picker.size_controls_open()
+                && (advanced || matches!(pen_style, PenStyle::Brush | PenStyle::Eraser)),
         );
         sidebar.brush_page().set_advanced_controls_visible(advanced);
         sidebar.eraser_page().set_advanced_controls_visible(advanced);

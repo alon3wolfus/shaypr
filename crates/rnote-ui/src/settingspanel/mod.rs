@@ -35,6 +35,12 @@ mod imp {
         #[template_child]
         pub(crate) settings_scroller: TemplateChild<ScrolledWindow>,
         #[template_child]
+        pub(crate) general_preferences_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub(crate) format_preferences_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub(crate) shortcut_preferences_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
         pub(crate) general_autosave_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
         pub(crate) general_autosave_interval_secs_row: TemplateChild<adw::SpinRow>,
@@ -406,6 +412,16 @@ impl RnSettingsPanel {
         self.imp()
             .doc_document_layout_row
             .set_selected(layout.to_u32().unwrap());
+    }
+
+    pub(crate) fn categories(&self) -> [adw::PreferencesGroup; 4] {
+        let imp = self.imp();
+        [
+            imp.general_preferences_group.get(),
+            imp.format_preferences_group.get(),
+            imp.doc_preferences_group.get(),
+            imp.shortcut_preferences_group.get(),
+        ]
     }
 
     pub(crate) fn refresh_ui(&self, appwindow: &RnAppWindow) {

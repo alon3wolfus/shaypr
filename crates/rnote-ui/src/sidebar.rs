@@ -19,11 +19,8 @@ mod imp {
         #[template_child]
         pub(crate) appmenu: TemplateChild<RnAppMenu>,
         #[template_child]
-        pub(crate) sidebar_stack: TemplateChild<adw::ViewStack>,
-        #[template_child]
         pub(crate) workspacebrowser: TemplateChild<RnWorkspaceBrowser>,
-        #[template_child]
-        pub(crate) settings_panel: TemplateChild<RnSettingsPanel>,
+        pub(crate) settings_panel: RnSettingsPanel,
     }
 
     #[glib::object_subclass]
@@ -90,16 +87,12 @@ impl RnSidebar {
         self.imp().appmenu.get()
     }
 
-    pub(crate) fn sidebar_stack(&self) -> adw::ViewStack {
-        self.imp().sidebar_stack.get()
-    }
-
     pub(crate) fn workspacebrowser(&self) -> RnWorkspaceBrowser {
         self.imp().workspacebrowser.get()
     }
 
     pub(crate) fn settings_panel(&self) -> RnSettingsPanel {
-        self.imp().settings_panel.get()
+        self.imp().settings_panel.clone()
     }
 
     pub(crate) fn init(&self, appwindow: &RnAppWindow) {
@@ -107,7 +100,7 @@ impl RnSidebar {
 
         imp.appmenu.get().init(appwindow);
         imp.workspacebrowser.get().init(appwindow);
-        imp.settings_panel.get().init(appwindow);
+        imp.settings_panel.init(appwindow);
 
         imp.left_close_button.connect_clicked(clone!(
             #[weak]

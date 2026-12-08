@@ -28,12 +28,20 @@ mod imp {
 
     impl Default for RnApp {
         fn default() -> Self {
-            let app_settings = gio::SettingsSchemaSource::default().and_then(|schema_source| {
-                Some(gio::Settings::new_full(
-                    &schema_source.lookup(config::APP_ID, true)?,
-                    None::<&gio::SettingsBackend>,
-                    None,
-                ))
+            let default_source = gio::SettingsSchemaSource::default();
+            let schema = default_source
+                .as_ref()
+                .and_then(|source| source.lookup(config::APP_ID, true))
+                .or_else(|| {
+                    let schemas = crate::env::data_dir().ok()?.join("glib-2.0/schemas");
+                    gio::SettingsSchemaSource::from_directory(
+                        schemas, default_source.as_ref(), false,
+                    )
+                    .ok()?
+                    .lookup(config::APP_ID, false)
+                });
+            let app_settings = schema.map(|schema| {
+                gio::Settings::new_full(&schema, None::<&gio::SettingsBackend>, None)
             });
 
             Self { app_settings }

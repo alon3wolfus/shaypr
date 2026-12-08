@@ -218,7 +218,7 @@ pub(super) fn present(window: &RnAppWindow, settings: gio::Settings) {
             1 => (0.412, 0.341, 0.835),
             2 => (0.086, 0.545, 0.502),
             3 => (0.718, 0.318, 0.388),
-            _ => (0.090, 0.404, 0.655),
+            _ => (0.078, 0.373, 0.553),
         };
         context.set_source_rgba(red, green, blue, 0.22);
         context.rectangle(f64::from(width) * guide_x, f64::from(height) * 0.30, f64::from(width) * 0.40, f64::from(height) * 0.32);

@@ -210,6 +210,8 @@
         <file compressed="true">icons/scalable/actions/zoom-out-symbolic.svg</file>
         <file compressed="true">icons/scalable/apps/rnote-devel.svg</file>
         <file compressed="true">icons/scalable/apps/rnote.svg</file>
+        <file compressed="true">icons/scalable/apps/shaypr.svg</file>
+        <file compressed="true">icons/symbolic/apps/shaypr-symbolic.svg</file>
         <file compressed="true">icons/scalable/mimetypes/application-rnote.svg</file>
         <file compressed="true">icons/symbolic/apps/rnote-symbolic.svg</file>
     </gresource>

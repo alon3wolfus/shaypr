@@ -35,3 +35,4 @@ option(
   value: 'C:\\msys64\\mingw64',
   description: 'Only relevant for builds on Windows: the path of the installed msys/mingw64 environment.',
 )
+option('shaypr-install', type: 'boolean', value: false, description: 'Install with Shaypr executable and desktop names on Linux')

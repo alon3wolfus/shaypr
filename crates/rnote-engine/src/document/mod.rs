@@ -22,6 +22,13 @@ use rnote_compose::{Color, SplitOrder};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EmbeddedAttachment {
+    pub page: usize,
+    pub name: String,
+    pub data: std::sync::Arc<str>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename = "document")]
 pub struct Document {
     #[serde(rename = "config")]
@@ -34,6 +41,10 @@ pub struct Document {
     pub width: f64,
     #[serde(rename = "height", with = "rnote_compose::serialize::f64_dp3")]
     pub height: f64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub imported_page_titles: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub embedded_attachments: Vec<EmbeddedAttachment>,
 }
 
 impl Default for Document {
@@ -44,6 +55,8 @@ impl Default for Document {
             y: 0.0,
             width: Format::default().width(),
             height: Format::default().height(),
+            imported_page_titles: Vec::new(),
+            embedded_attachments: Vec::new(),
         }
     }
 }

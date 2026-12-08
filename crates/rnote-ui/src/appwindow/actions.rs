@@ -202,11 +202,7 @@ impl RnAppWindow {
             #[weak(rename_to = appwindow)]
             self,
             move |_, _| {
-                appwindow
-                    .sidebar()
-                    .sidebar_stack()
-                    .set_visible_child_name("settings_page");
-                appwindow.split_view().set_show_sidebar(true);
+                appwindow.show_settings();
             }
         ));
 
@@ -771,7 +767,11 @@ impl RnAppWindow {
                     return;
                 };
                 let widget_flags = canvas.engine_mut().doc_add_page_fixed_size();
+                if widget_flags.resize {
+                    canvas.set_unsaved_changes(true);
+                }
                 appwindow.handle_widget_flags(widget_flags, &canvas);
+                appwindow.refresh_page_rail();
             }
         ));
 
@@ -784,7 +784,11 @@ impl RnAppWindow {
                     return;
                 };
                 let widget_flags = canvas.engine_mut().doc_remove_page_fixed_size();
+                if widget_flags.resize {
+                    canvas.set_unsaved_changes(true);
+                }
                 appwindow.handle_widget_flags(widget_flags, &canvas);
+                appwindow.refresh_page_rail();
             }
         ));
 

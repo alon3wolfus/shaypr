@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Shaypr · Imprint</title>
+  <rect x="12" y="13" width="104" height="103" rx="21" fill="#99593e"/>
+  <rect x="12" y="10" width="104" height="101" rx="21" fill="#d28e66"/>
+  <path fill="#173b53" d="M35 35h50L48 53l-13-6Zm58 20L45 83l-12-7 6-14Zm-7 24v14H48Z"/>
+  <path fill="#f9e5c7" d="M85 35 48 53l-13-6 2 9 14 4Zm8 20L45 83l-12-7 3 10 12 4Zm-7 38H48l13 5h25Z"/>
+</svg>

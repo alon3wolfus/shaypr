@@ -860,6 +860,9 @@ fn create_files_filter() -> EveryFilter {
     file_filter.add_suffix("jpg");
     file_filter.add_suffix("jpeg");
     file_filter.add_suffix("txt");
+    for suffix in crate::filetype::DOCUMENT_IMPORT_SUFFIXES {
+        file_filter.add_suffix(suffix);
+    }
     let hidden_filter = create_hidden_filter();
 
     let every_filter = EveryFilter::new();

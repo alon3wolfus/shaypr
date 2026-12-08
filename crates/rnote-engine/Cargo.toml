@@ -9,6 +9,8 @@ rust-version.workspace = true
 version.workspace = true
 
 [dependencies]
+onenote_parser = { version = "=2.1.1", features = ["onepkg"] }
+typed-path = "0.12.3"
 rnote-compose = { workspace = true }
 
 anyhow = { workspace = true }

@@ -2,6 +2,10 @@
 use gtk4::{gio, prelude::*};
 use tracing::warn;
 
+pub(crate) const DOCUMENT_IMPORT_SUFFIXES: &[&str] = &[
+    "one", "onepkg", "onetoc2", "docx", "odt", "html", "htm", "md", "markdown",
+];
+
 /// File types supported by Rnote.
 #[derive(Debug)]
 pub(crate) enum FileType {
@@ -12,11 +16,16 @@ pub(crate) enum FileType {
     XoppFile,
     PdfFile,
     PlaintextFile,
+    OneNoteFile,
+    DocumentTextFile,
     Unsupported,
 }
 
 impl FileType {
     pub(crate) fn lookup_file_type(file: &gio::File) -> Self {
+        let extension = file
+            .basename()
+            .and_then(|name| name.extension().map(std::ffi::OsStr::to_ascii_lowercase));
         if let Ok(info) = file.query_info(
             "standard::*",
             gio::FileQueryInfoFlags::NONE,
@@ -24,6 +33,13 @@ impl FileType {
         ) {
             match info.file_type() {
                 gio::FileType::Regular => {
+                    match extension.as_deref().and_then(std::ffi::OsStr::to_str) {
+                        Some("one" | "onepkg" | "onetoc2") => return Self::OneNoteFile,
+                        Some("md" | "markdown" | "docx" | "odt" | "html" | "htm") => {
+                            return Self::DocumentTextFile;
+                        }
+                        _ => {}
+                    }
                     if let Some(content_type) = info.content_type() {
                         match content_type.as_str() {
                             "application/rnote" => {
@@ -63,7 +79,7 @@ impl FileType {
         // match on file extensions as fallback
         if let Some(path) = file.path() {
             if let Some(extension_str) = path.extension() {
-                match &*extension_str.to_string_lossy() {
+                match extension_str.to_string_lossy().to_ascii_lowercase().as_str() {
                     "rnote" => {
                         return Self::RnoteFile;
                     }

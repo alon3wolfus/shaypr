@@ -2,16 +2,12 @@
 
 ## Direction
 
-**Notability** is the visual reference for the current theme. Shaypr uses a sky-blue accent, matte controls, and a light writing surface. The two-row desk and labelled dock give the editor its own layout. Goodnotes still informs the separate notebook library and document workflow. [Notability toolbox and paper options](https://blog.notability.com/post/how-to-get-started-with-notability)
-
-- [The Sweet Setup comparison](https://thesweetsetup.com/apps/the-best-app-for-taking-handwritten-notes-with-an-ipad/)
-- [Goodnotes desktop workflow](https://support.goodnotes.com/hc/en-us/articles/7378598719759-Get-Started-With-Goodnotes-for-Android-Windows-and-Web)
-- [Hello Brio’s Notability workflow](https://www.hellobrio.com/blog/note-taking-on-ipad)
+The five files in [inspo/](inspo/) guide the canvas, controls, and navigation. The writing desk uses a short top bar and a floating color and pen palette. The notebook browser opens beside a page list on wide windows, and the page menu stays within reach on compact windows. The sidebar uses slim rows, and Settings opens with category navigation to the left of the controls.
 
 ## Screen direction
 
 1. **Notebook library.** Open to recent and pinned notebooks, with a clear New Notebook button and a persistent search field. Give cards a useful page preview, title, and last-edited date. Keep a compact list alternative for a large collection. Use the selected local folder and keep direct file opening available.
-2. **Writing desk.** Give the page most of the space. Put the title, page view, and escape back to the library in a short header. Use one compact dock for pen, eraser, highlighter, undo, and the current Write/Navigate state. Show size and color on demand. Keep the dock away from the writing hand and retain a reliable way to move it.
+2. **Writing desk.** Give the page most of the space. Put notebook navigation and the title at the left of a short header. Keep page navigation and zoom in the lower bar. Use one compact dock for pen, eraser, highlighter, undo, and the current Write/Navigate state. Show size and color on demand. Keep the dock away from the writing hand and retain a reliable way to move it.
 3. **First launch.** Start with an obvious Open Notebook or Skip path. Offer optional name, folder, accent, and writing hand in a short setup step. Give calibration its own near-full-window writing surface with room for multiple palm placements, a live count, and a visible skip. Keep the calibration guide distinct from the desktop backdrop.
 4. **Paper and PDF.** Make new paper choices visible before starting. On a PDF, keep vertical and facing-page views easy to find and retain a way back to the same page and zoom. Preserve native documents and annotate a copy on export.
 

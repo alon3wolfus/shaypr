@@ -8,7 +8,11 @@ endif
 
 desktop_conf = configuration_data()
 desktop_conf.set('APP_ID', app_id)
-desktop_conf.set('APP_NAME', app_name)
+desktop_exec = app_name
+if shaypr_install
+    desktop_exec = '"' + (bindir / app_name).replace('\\', '\\\\').replace('"', '\\"').replace('$', '\\$').replace('`', '\\`') + '"'
+endif
+desktop_conf.set('APP_NAME', desktop_exec)
 desktop_conf.set('DESKTOP_FILE_NAME_ENTRY', desktop_file_name_entry)
 desktop_file_in = configure_file(
     input: 'app.desktop.in.in',
@@ -99,24 +103,14 @@ if host_machine.system() != 'windows'
     endif
 endif
 
-# App-Icon
-if profile == 'devel'
-    install_data(
-        'icons/scalable/apps/' + app_name + '-devel.svg',
-        install_dir: iconsdir / 'hicolor' / 'scalable' / 'apps',
-        rename: app_id + '.svg',
-    )
-else
-    install_data(
-        'icons/scalable/apps/' + app_name + '.svg',
-        install_dir: iconsdir / 'hicolor' / 'scalable' / 'apps',
-        rename: app_id + '.svg',
-    )
-endif
-
-# Symbolic App-Icon
+# App icons
 install_data(
-    'icons/symbolic/apps/' + app_name + '-symbolic.svg',
+    'icons/scalable/apps/shaypr.svg',
+    install_dir: iconsdir / 'hicolor' / 'scalable' / 'apps',
+    rename: app_id + '.svg',
+)
+install_data(
+    'icons/symbolic/apps/shaypr-symbolic.svg',
     install_dir: iconsdir / 'hicolor' / 'symbolic' / 'apps',
     rename: app_id + '-symbolic.svg',
 )
@@ -126,8 +120,9 @@ install_data(
 # Adwaita theme is used. Instead the "application-x-generic" icon gets picked.
 # See: https://gitlab.gnome.org/GNOME/nautilus/-/issues/2190
 install_data(
-    'icons/scalable/mimetypes/' + 'application-' + app_name + '.svg',
+    'icons/scalable/mimetypes/' + 'application-' + 'rnote' + '.svg',
     install_dir: iconsdir / 'hicolor' / 'scalable' / 'mimetypes',
+    rename: 'application-' + app_name + '.svg',
 )
 
 # MIME-Type
@@ -161,7 +156,15 @@ configure_file(
 
 # Thumbnail
 if build_cli
-    install_data('rnote.thumbnailer', install_dir: datadir / 'thumbnailers')
+    thumbnailer_conf = configuration_data()
+    thumbnailer_conf.set('CLI_NAME', cli_name)
+    configure_file(
+        input: 'rnote.thumbnailer',
+        output: app_name + '.thumbnailer',
+        configuration: thumbnailer_conf,
+        install: true,
+        install_dir: datadir / 'thumbnailers',
+    )
 endif
 
 rnote_ui_gresources_icons_files = files(
@@ -336,6 +339,8 @@ rnote_ui_gresources_icons_files = files(
     'icons/scalable/actions/zoom-fit-width-symbolic.svg',
     'icons/scalable/actions/zoom-in-symbolic.svg',
     'icons/scalable/actions/zoom-out-symbolic.svg',
+    'icons/scalable/apps/shaypr.svg',
+    'icons/symbolic/apps/shaypr-symbolic.svg',
     'icons/scalable/apps/rnote-devel.svg',
     'icons/scalable/apps/rnote.svg',
     'icons/scalable/mimetypes/application-rnote.svg',

@@ -17,23 +17,20 @@ pub(crate) async fn run_thumbnail(
     output: PathBuf,
     timeout: Option<Duration>,
 ) -> anyhow::Result<()> {
-    let mut engine = Engine::default();
     let mut rnote_file_bytes = vec![];
 
     let mut fh = File::open(rnote_file).await?;
     fh.read_to_end(&mut rnote_file_bytes).await?;
     let engine_snapshot = EngineSnapshot::load_from_rnote_bytes(rnote_file_bytes).await?;
 
-    // We dont care about the return values of these functions
-    let _ = engine.load_snapshot(engine_snapshot);
     let mut timeout = if let Some(timeout) = timeout {
         Timer::after(timeout).fuse()
     } else {
         Timer::never().fuse()
     };
-    let mut export_op = engine
-        .generate_thumbnail(size, SelectionExportFormat::Png)
-        .fuse();
+    let mut export_op = Engine::generate_snapshot_thumbnail(
+        &engine_snapshot, size, SelectionExportFormat::Png,
+    ).fuse();
     let export_bytes = select! {
         res = export_op => res??.context("Generating thumbnail failed, empty document.")?,
         _ = timeout => return Err(anyhow!("Timeout reached"))

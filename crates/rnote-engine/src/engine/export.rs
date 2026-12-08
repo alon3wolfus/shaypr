@@ -1,14 +1,14 @@
 // Imports
-use super::{Engine, StrokeContent};
+use super::{Engine, StrokeContent, snapshot::Snapshotable};
 use crate::fileformats::rnoteformat::RnoteFile;
 use crate::fileformats::{FileFormatSaver, xoppformat};
 use anyhow::Context;
 use futures::channel::oneshot;
+use p2d::bounding_volume::BoundingVolume;
 use rayon::prelude::*;
 use rnote_compose::SplitOrder;
 use rnote_compose::transform::Transformable;
 use serde::{Deserialize, Serialize};
-use std::io::Cursor;
 use std::sync::Arc;
 use tracing::error;
 
@@ -980,10 +980,21 @@ impl Engine {
         oneshot_receiver
     }
 
-    /// Generate a thumbnail PNG.
-    ///
-    /// # Arguments
-    /// * `size`: the size (width/height) of the thumbnail in px.
+    /// Generate a thumbnail without scheduling the editor's canvas rendering jobs.
+    pub fn generate_snapshot_thumbnail(
+        snapshot: &super::EngineSnapshot,
+        size: u32,
+        format: SelectionExportFormat,
+    ) -> oneshot::Receiver<anyhow::Result<Option<Vec<u8>>>> {
+        let mut engine = Self::default();
+        engine.document = snapshot.document.extract_snapshot_data();
+        engine.camera = snapshot.camera.extract_snapshot_data();
+        let _ = engine.store.import_from_snapshot(snapshot);
+        let _ = engine.document.resize_autoexpand(&engine.store, &engine.camera);
+        engine.generate_thumbnail(size, format)
+    }
+
+    /// Generate a thumbnail with the supplied width and height limit in pixels.
     pub fn generate_thumbnail(
         &self,
         size: u32,
@@ -999,14 +1010,6 @@ impl Engine {
         let content = self.extract_thumbnail_content(na::vector![size as f64, size as f64]);
         rayon::spawn(move || {
             let result = || -> Result<Option<Vec<u8>>, anyhow::Error> {
-                let svg = content
-                    .gen_svg(
-                        selection_export_prefs.with_background,
-                        selection_export_prefs.with_pattern,
-                        selection_export_prefs.optimize_printing,
-                        selection_export_prefs.margin,
-                    )?
-                    .context("Unable to generate SVG from thumbnail content")?;
                 let image_format = match export_format {
                     SelectionExportFormat::Svg => {
                         return Err(anyhow::anyhow!("image format not set to a bitmap format."));
@@ -1014,31 +1017,34 @@ impl Engine {
                     SelectionExportFormat::Png => image::ImageFormat::Png,
                     SelectionExportFormat::Jpeg => image::ImageFormat::Jpeg,
                 };
-
-                let image = svg.gen_image(1.0)?;
-                let (resize_width, resize_height) = {
-                    let width = image.pixel_width;
-                    let height = image.pixel_height;
-                    let ratio = if width >= height {
-                        // Landscape
-                        width as f64 / size as f64
-                    } else {
-                        // Portrait
-                        height as f64 / size as f64
-                    };
-                    let nwidth = width as f64 / ratio;
-                    let nheight = height as f64 / ratio;
-                    (nwidth, nheight)
+                anyhow::ensure!(size > 0, "Thumbnail size must be positive.");
+                let Some(bounds) = content.bounds() else {
+                    return Ok(None);
                 };
-                let image = image::imageops::resize(
-                    &image.into_imgbuf()?,
-                    resize_width.ceil() as u32,
-                    resize_height.ceil() as u32,
-                    image::imageops::FilterType::Nearest,
-                );
-                let mut bytes: Cursor<Vec<u8>> = Cursor::new(Vec::new());
-                image.write_to(&mut bytes, image_format)?;
-                Ok(Some(bytes.into_inner()))
+                let margin = selection_export_prefs.margin;
+                let mut render_bounds = bounds.loosened(margin);
+                // Image::gen_with_cairo adds one unit of padding on each side.
+                let scale = f64::from(size) / (render_bounds.extents().max() + 2.0);
+                for axis in 0..2 {
+                    let padding = ((scale.recip() - render_bounds.extents()[axis]) / 2.0).max(0.0);
+                    render_bounds.mins[axis] -= padding;
+                    render_bounds.maxs[axis] += padding;
+                }
+                let image = crate::Image::gen_with_cairo(
+                    |context| {
+                        content.draw_to_cairo(
+                            context,
+                            selection_export_prefs.with_background,
+                            selection_export_prefs.with_pattern,
+                            selection_export_prefs.optimize_printing,
+                            margin,
+                            scale,
+                        )
+                    },
+                    render_bounds,
+                    scale,
+                )?;
+                Ok(Some(image.into_encoded_bytes(image_format, None)?))
             };
             if oneshot_sender.send(result()).is_err() {
                 error!(
@@ -1048,6 +1054,41 @@ impl Engine {
         });
 
         oneshot_receiver
+    }
+}
+
+#[cfg(test)]
+mod thumbnail_tests {
+    use super::*;
+    use rnote_compose::penpath::Element;
+    use std::time::Instant;
+
+    #[test]
+    fn snapshot_thumbnail_retains_ink_at_the_requested_size() {
+        let mut engine = Engine::default();
+        let time = Instant::now();
+        let start = Element::new(na::vector![40.0, 40.0], Element::PRESSURE_DEFAULT);
+        let end = Element::new(na::vector![180.0, 80.0], Element::PRESSURE_DEFAULT);
+        let mut stroke = engine.begin_touch_brush(start, time, false).unwrap();
+        stroke.update(end, time);
+        let _ = engine.commit_touch_brush(stroke, Some(end), time);
+        let snapshot = engine.take_snapshot();
+
+        for size in [1, 64] {
+            let bytes = futures::executor::block_on(Engine::generate_snapshot_thumbnail(
+                &snapshot,
+                size,
+                SelectionExportFormat::Png,
+            ))
+            .unwrap()
+            .unwrap()
+            .unwrap();
+            let image = image::load_from_memory(&bytes).unwrap().to_rgba8();
+            assert_eq!(image.width().max(image.height()), size);
+            if size == 64 {
+                assert!(image.pixels().any(|pixel| pixel[3] > 127 && pixel[0] < 220));
+            }
+        }
     }
 }
 

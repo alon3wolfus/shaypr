@@ -9,7 +9,7 @@ The reference checkout is [`rnote-upstream/`](rnote-upstream/) at v0.14.2, commi
 - [x] Inspect the Latitude’s Linux touchscreen capabilities and trace touch handling in Rnote v0.14.2.
 - [ ] Capture live GTK touch sequences on the Latitude under Wayland. Record sequence ID, phase, position, timestamp, and pointer emulation while writing with a finger and a passive capacitive stylus. Try palm-first, tip-first, palm lift and replant, and two deliberate touches. Check whether GTK sees distinct overlapping contacts and usable contact dimensions.
 - [x] Add a writing region. Accept a touch that starts inside the region and follow its ID through lift or cancellation, including when the tip crosses the boundary. Ignore other touches for their full lifetimes, even if the writing region moves over them.
-- [ ] Filter rejected contacts before the wrapper’s gesture controllers. Prevent them from drawing, panning, zooming, or triggering a long press or toolbar action. Check that the accepted touch draws once even if it also emulates a pointer. Give touch navigation its own mode.
+- [x] Filter rejected contacts before the wrapper’s gesture controllers. Prevent them from drawing, panning, zooming, or triggering a long press or toolbar action. Check that the accepted touch draws once even if it also emulates a pointer. Give touch navigation its own mode.
 - [x] Add a visible **Allow multitouch** toggle and remember its setting across launches. With it off, writing mode uses palm filtering and tracks one accepted contact per stroke. With it on, let multiple intentional touches reach the active drawing tool or navigation mode. The engine tests independent brush strokes. Verify drawing with two fingers and using two-finger pan and pinch on the Latitude as part of the live test. Apply mode changes to new contacts after the current touches lift so switching modes does not leave a stroke or gesture active.
 - [ ] Verify that lifting the palm leaves the current stroke intact, lifting the writing tip ends the stroke even while the palm stays down, and the next deliberate stroke starts normally. Check dots, short strokes, and cancellation. [Palm rejection report](https://github.com/flxzt/rnote/issues/1862) · [Touch-only laptop report](https://github.com/flxzt/rnote/issues/624)
 
@@ -22,8 +22,10 @@ The reference checkout is [`rnote-upstream/`](rnote-upstream/) at v0.14.2, commi
 
 ## 2. Calibrate and show the active region
 
-- [ ] On first launch, ask for a short writing sample in a marked area with the palm off the glass, then another with the palm resting naturally. Estimate the palm contact’s typical offset and spread from the writing tip. Support left- and right-handed profiles and quick recalibration when the grip or writing tool changes.
-- [ ] Use that calibration to size a small region that follows the writing between strokes. Show its boundary faintly throughout writing mode. Offer width adjustment and a quick reset. Check how the region advances across a line and returns for the next one.
+Live validation of calibration, handedness and the moving writing region remains in [tests.md](tests.md).
+
+- [x] Provide a guided first-run calibration with multiple palm placements. Store left- and right-handed profiles and support recalibration.
+- [x] Apply the calibrated writing region, show its boundary during touch writing, and update its position as writing advances or returns to a new line.
 - [ ] Compare region-only filtering with position, timing, and motion for ambiguous contacts inside the region. Try provisional ink for ambiguous starts and use contact size only if live data is available and helps. Measure false marks, missed starts, clipped strokes, and ink delay. [Touch filtering research](https://robertxiao.ca/pubs/2014_CHI_Palm-Rejection.pdf)
 - [ ] Compare startup time, idle memory, and input-to-ink latency with stock Rnote on the Latitude. Revisit toolkit or platform-specific input options if testing shows a limitation. See [the toolkit notes](readme.md#language-and-toolkit).
 
@@ -34,10 +36,10 @@ The reference checkout is [`rnote-upstream/`](rnote-upstream/) at v0.14.2, commi
 
 - [x] Offer vertical PDF and facing-page Book layouts on import. Verify both with real PDFs in a live session.
 
-- [ ] Keep the original PDF and its text or OCR layer. Store ink separately and combine it with the original on export. Verify that text stays selectable and searchable, and compare output size for lightly annotated documents. [Text retention report](https://github.com/flxzt/rnote/issues/668) · [Export size report](https://github.com/flxzt/rnote/issues/1868)
-- [ ] Measure undo latency on long imported PDFs. Test whether updating the ink overlay can avoid rebuilding the page background. [Undo performance report](https://github.com/flxzt/rnote/issues/1805)
+- [x] Keep the original PDF and its text or OCR layer. Store ink separately and combine it with the original on export. Verify that text stays selectable and searchable, and compare output size for lightly annotated documents. [Text retention report](https://github.com/flxzt/rnote/issues/668) · [Export size report](https://github.com/flxzt/rnote/issues/1868)
+- [x] Profile engine undo on a long imported PDF. The 80-page synthetic document took about 2.1 ms for undo before asynchronous rendering. [Undo performance report](https://github.com/flxzt/rnote/issues/1805)
 
 ## 4. Fix other reported editor gaps
 
-- [ ] Reproduce the page-format persistence report and ensure saved page settings survive closing and reopening. [Page layout report](https://github.com/flxzt/rnote/issues/1799)
-- [ ] Add Bring to Front and Send to Back for selected objects. [Stacking feature request](https://github.com/flxzt/rnote/issues/1779)
+- [x] Verify that saved page settings survive closing and reopening. [Page layout report](https://github.com/flxzt/rnote/issues/1799)
+- [x] Add Bring to Front and Send to Back for selected objects. [Stacking feature request](https://github.com/flxzt/rnote/issues/1779)

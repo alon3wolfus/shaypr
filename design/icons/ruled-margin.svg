@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Shaypr concept · The ruled margin</title>
+  <rect x="15" y="12" width="98" height="104" rx="18" fill="#153951"/>
+  <path fill="#f8e7c8" d="M46 20h43a13 13 0 0 1 13 13v62a13 13 0 0 1-13 13H46Z"/>
+  <path stroke="#bf7855" stroke-width="3" fill="none" d="M54 32v64"/>
+  <path stroke="#aa9b81" stroke-width="4" stroke-linecap="round" d="M63 43h26m-26 19h26m-26 19h26"/>
+  <path fill="none" stroke="#327b9d" stroke-linecap="round" stroke-width="10" d="M86 40c-24-11-44 14-24 22 13 5 31 7 21 20-6 8-22 11-35 7"/>
+</svg>

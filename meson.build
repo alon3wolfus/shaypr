@@ -20,10 +20,12 @@ ci = get_option('ci')
 win_build_environment_path = get_option('win-build-environment-path')
 win_installer_name = get_option('win-installer-name')
 
-app_name = 'rnote'
+shaypr_install = get_option('shaypr-install')
+assert(not shaypr_install or host_machine.system() == 'linux', 'Shaypr installers target Linux')
+app_name = shaypr_install ? 'shaypr' : 'rnote'
 app_name_capitalized = 'Shaypr'
-cli_name = 'rnote-cli'
-base_id = 'com.github.flxzt.' + app_name
+cli_name = shaypr_install ? 'shaypr-cli' : 'rnote-cli'
+base_id = shaypr_install ? 'io.github.alon3wolfus.Shaypr' : 'com.github.flxzt.rnote'
 app_website = 'https://rnote.flxzt.net'
 app_repo_url = 'https://github.com/flxzt/rnote'
 app_issues_url = 'https://github.com/flxzt/rnote/issues'
@@ -45,7 +47,7 @@ version_micro = version_array[2].to_int()
 pkgdatadir = datadir / app_name
 iconsdir = datadir / 'icons'
 gettext_package = app_name
-app_idpath = '/com/github/flxzt/' + app_name + '/'
+app_idpath = '/com/github/flxzt/rnote/'
 
 if profile == 'devel'
     app_id = base_id + '.' + 'Devel'
@@ -208,9 +210,10 @@ if build_ui == true
             meson.project_source_root(),
             cargo_env,
             cargo,
-            ' '.join(ui_cargo_options),
-            cargo_target_dir / rust_target_folder / app_name,
+            cargo_target_dir / rust_target_folder / 'rnote',
             meson.project_build_root() / '@OUTPUT@',
+            ui_cargo_options,
+            build_cli ? ['-p', 'rnote-cli'] : [],
         ],
     )
 
@@ -352,9 +355,10 @@ if build_cli == true
             meson.project_source_root(),
             cargo_env,
             cargo,
-            ' '.join(cli_cargo_options),
-            cargo_target_dir / rust_target_folder / cli_name,
+            cargo_target_dir / rust_target_folder / 'rnote-cli',
             meson.project_build_root() / '@OUTPUT@',
+            cli_cargo_options,
+            build_ui ? ['-p', 'rnote'] : [],
         ],
     )
 endif
