@@ -954,6 +954,7 @@ impl RnSettingsPanel {
                         let mut widget_flags = canvas.engine_mut().set_doc_layout(document_layout);
                         widget_flags.store_modified = true;
                         appwindow.handle_widget_flags(widget_flags, &canvas);
+                        appwindow.refresh_page_rail();
                     }
                 }
             ));

@@ -286,8 +286,7 @@ impl RnAppWindow {
             #[weak(rename_to=appwindow)]
             self,
             move |_, _| {
-                let wrapper = appwindow.new_canvas_wrapper();
-                appwindow.append_wrapper_new_tab(&wrapper);
+                appwindow.choose_notebook_layout();
             }
         ));
 
@@ -758,21 +757,10 @@ impl RnAppWindow {
             }
         ));
 
-        // Add page to doc in fixed size mode
         action_add_page_to_doc.connect_activate(clone!(
             #[weak(rename_to=appwindow)]
             self,
-            move |_action_add_page_to_doc, _| {
-                let Some(canvas) = appwindow.active_tab_canvas() else {
-                    return;
-                };
-                let widget_flags = canvas.engine_mut().doc_add_page_fixed_size();
-                if widget_flags.resize {
-                    canvas.set_unsaved_changes(true);
-                }
-                appwindow.handle_widget_flags(widget_flags, &canvas);
-                appwindow.refresh_page_rail();
-            }
+            move |_, _| appwindow.add_notebook_page()
         ));
 
         // Remove page from doc in fixed size mode

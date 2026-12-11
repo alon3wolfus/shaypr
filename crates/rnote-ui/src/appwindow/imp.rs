@@ -498,14 +498,32 @@ impl RnAppWindow {
 
         let obj = self.obj();
 
-        // Create new tab via tab overview
         self.overview.connect_create_tab(clone!(
-            #[weak(rename_to=appwindow)]
-            obj,
+            #[weak(rename_to = window)] obj,
             #[upgrade_or_panic]
             move |_| {
-                let wrapper = appwindow.new_canvas_wrapper();
-                appwindow.append_wrapper_new_tab(&wrapper)
+                // Let the overview select the draft during its transition.
+                let tabview = window.overlays().tabview();
+                let previous = tabview.selected_page();
+                let wrapper = window.new_canvas_wrapper();
+                let page = tabview.append(&wrapper);
+                let dialog = window.notebook_layout_dialog();
+                dialog.connect_closed(clone!(
+                    #[weak] tabview,
+                    #[weak] wrapper,
+                    #[weak] page,
+                    move |_| {
+                        let canvas = wrapper.canvas();
+                        if canvas.empty() && !canvas.unsaved_changes() && canvas.output_file().is_none() {
+                            tabview.close_page(&page);
+                            if let Some(previous) = previous.as_ref() {
+                                tabview.set_selected_page(previous);
+                            }
+                        }
+                    }
+                ));
+                glib::idle_add_local_once(clone!(#[weak] window, move || dialog.present(Some(&window))));
+                page
             }
         ));
     }

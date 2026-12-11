@@ -199,6 +199,7 @@ if build_ui == true
     app_cargo_build = custom_target(
         'ui-cargo-build',
         build_by_default: true,
+        build_always_stale: shaypr_install,
         input: ui_sources,
         output: ui_output,
         console: true,

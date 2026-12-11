@@ -4,6 +4,7 @@ mod appsettings;
 mod docscan;
 mod document_import;
 mod imp;
+mod new_notebook;
 mod table;
 mod writing_desk;
 

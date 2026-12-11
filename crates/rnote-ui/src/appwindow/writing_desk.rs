@@ -1,10 +1,10 @@
 use super::RnAppWindow;
+use crate::RnCanvas;
 use adw::{prelude::*, subclass::prelude::ObjectSubclassIsExt};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use gettextrs::gettext;
 use gtk4::{gio, glib, glib::clone};
 use rnote_compose::SplitOrder;
-use rnote_engine::document::Layout;
 
 impl RnAppWindow {
     pub(super) fn setup_writing_desk(&self) {
@@ -62,7 +62,7 @@ impl RnAppWindow {
         bar.append(&icon_button("focus-mode-symbolic", &gettext("Toggle Focus Mode"), "win.focus-mode"));
     }
 
-    pub(super) fn refresh_page_rail(&self) {
+    pub(crate) fn refresh_page_rail(&self) {
         let rail = &self.imp().page_rail;
         let split = self.split_view();
         let visible = split.shows_sidebar() && !split.is_collapsed() && !self.focus_mode();
@@ -74,6 +74,7 @@ impl RnAppWindow {
             title.set_xalign(0.0);
             content.append(&title);
             content.append(&self.page_rows());
+            content.append(&self.add_page_button());
             rail.set_child(Some(&content));
         }
     }
@@ -82,18 +83,73 @@ impl RnAppWindow {
         let popover = gtk4::Popover::new();
         let scroller = gtk4::ScrolledWindow::builder()
             .hscrollbar_policy(gtk4::PolicyType::Never)
-            .min_content_width(250)
-            .max_content_height(360)
+            .max_content_height(340)
             .propagate_natural_height(true)
             .child(&self.page_rows())
             .build();
-        popover.set_child(Some(&scroller));
+        let content = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+        content.set_width_request(240);
+        content.append(&scroller);
+        content.append(&self.add_page_button());
+        popover.set_child(Some(&content));
         button.set_popover(Some(&popover));
         popover.connect_closed(clone!(#[weak] button, move |popover| {
             if button.popover().as_ref() == Some(popover) {
                 button.set_popover(None::<&gtk4::Popover>);
             }
         }));
+    }
+
+    fn add_page_button(&self) -> gtk4::Button {
+        let button = gtk4::Button::with_label(&gettext("Add Page"));
+        button.set_tooltip_text(Some(&gettext("Add a blank page or learn which layout supports pages")));
+        button.connect_clicked(clone!(#[weak(rename_to = window)] self, move |button| {
+            if let Some(popover) = button.ancestor(gtk4::Popover::static_type()).and_downcast::<gtk4::Popover>() {
+                popover.popdown();
+            }
+            window.add_notebook_page();
+        }));
+        button
+    }
+
+    pub(super) fn add_notebook_page(&self) {
+        let Some(canvas) = self.active_tab_canvas() else { return };
+        let mut engine = canvas.engine_mut();
+        if engine.document.fixed_page_count().is_none() {
+            drop(engine);
+            let dialog = adw::AlertDialog::new(
+                Some(&gettext("This layout grows as you write")),
+                Some(&gettext("Add Page is available in Fixed Size notebooks. For this notebook, choose Fixed Size under Settings → Document → Document Layout if you want separate pages.")),
+            );
+            dialog.add_response("close", &gettext("Close"));
+            dialog.add_response("settings", &gettext("Settings"));
+            dialog.set_close_response("close");
+            dialog.connect_response(Some("settings"), clone!(
+                #[weak(rename_to = window)] self,
+                move |_, _| window.show_settings()
+            ));
+            dialog.present(Some(self));
+            return;
+        }
+        let new_page_y = engine.document.y + engine.document.height;
+        let flags = engine.doc_add_page_fixed_size();
+        drop(engine);
+        if flags.resize {
+            canvas.set_unsaved_changes(true);
+            canvas.set_empty(false);
+            self.handle_widget_flags(flags, &canvas);
+            let x = canvas.engine_ref().camera.viewport().mins.x;
+            Self::jump_to_page(&canvas, na::vector![x, new_page_y]);
+            self.refresh_page_rail();
+        }
+    }
+
+    fn jump_to_page(canvas: &RnCanvas, position: na::Vector2<f64>) {
+        let mut engine = canvas.engine_mut();
+        let zoom = engine.camera.total_zoom();
+        let flags = engine.camera_set_offset_expand(position * zoom);
+        drop(engine);
+        canvas.emit_handle_widget_flags(flags);
     }
 
     fn page_rows(&self) -> gtk4::ListBox {
@@ -104,8 +160,8 @@ impl RnAppWindow {
         let engine = canvas.engine_ref();
         let doc = &engine.document;
         let size = doc.config.format.size();
-        let positions = if doc.config.layout == Layout::FixedSize {
-            (0..(doc.height / size.y).round().clamp(1.0, 10_000.0) as usize)
+        let positions = if let Some(page_count) = doc.fixed_page_count() {
+            (0..page_count.min(10_000))
                 .map(|index| na::vector![doc.x, doc.y + index as f64 * size.y])
                 .collect::<Vec<_>>()
         } else {
@@ -139,11 +195,7 @@ impl RnAppWindow {
             jump.connect_clicked(clone!(
                 #[weak] canvas, #[weak] rows, #[weak] row,
                 move |button| {
-                    let mut engine = canvas.engine_mut();
-                    let zoom = engine.camera.total_zoom();
-                    let flags = engine.camera_set_offset_expand(position * zoom);
-                    drop(engine);
-                    canvas.emit_handle_widget_flags(flags);
+                    Self::jump_to_page(&canvas, position);
                     rows.select_row(Some(&row));
                     if let Some(popover) = button.ancestor(gtk4::Popover::static_type()).and_downcast::<gtk4::Popover>() {
                         popover.popdown();

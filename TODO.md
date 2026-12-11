@@ -27,7 +27,7 @@ Live validation of calibration, handedness and the moving writing region remains
 - [x] Provide a guided first-run calibration with multiple palm placements. Store left- and right-handed profiles and support recalibration.
 - [x] Apply the calibrated writing region, show its boundary during touch writing, and update its position as writing advances or returns to a new line.
 - [ ] Compare region-only filtering with position, timing, and motion for ambiguous contacts inside the region. Try provisional ink for ambiguous starts and use contact size only if live data is available and helps. Measure false marks, missed starts, clipped strokes, and ink delay. [Touch filtering research](https://robertxiao.ca/pubs/2014_CHI_Palm-Rejection.pdf)
-- [ ] Compare startup time, idle memory, and input-to-ink latency with stock Rnote on the Latitude. Revisit toolkit or platform-specific input options if testing shows a limitation. See [the toolkit notes](readme.md#language-and-toolkit).
+- [ ] Compare startup time, idle memory, and input-to-ink latency with stock Rnote on the Latitude. Revisit toolkit or platform-specific input options if testing shows a limitation. See [the technical review notes](redesign.md#technical-and-review-notes).
 
 - [x] Release the writing region 250 ms after a stroke and accept plausible next-line starts sooner based on handedness. Allow the next stroke anywhere visible.
 - [x] Add plain and ruled paged paper presets to the canvas menu.

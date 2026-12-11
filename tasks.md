@@ -5,9 +5,9 @@
 - [x] ~~Add optional display name, default save folder, and Skip setup.~~
 - [x] ~~Test the polish and touch changes, push them, and reopen with a clean first-run profile.~~
 
-## Still open from the earlier backlog
+## Input and PDF follow-up
 
-- [ ] Verify palm calibration and multitouch on the Latitude.
+Physical Latitude verification is tracked in [tests.md](tests.md#device-checks).
 - [x] Preserve original text/OCR and keep annotation-only PDF export compact. Use **Export Annotations onto Original PDF**.
 - [x] ~~Profile undo on long PDF documents.~~ An 80-page synthetic PDF took about 2.1 ms in the engine undo call; asynchronous rendering is outside that measurement.
 - [x] ~~Verify that page settings survive save and reopen.~~
@@ -51,6 +51,17 @@
 - [x] ~~Shortlist distinct themes from real note apps.~~
 - [x] Use the five local references for the writing desk, palette, notebook and page navigation, sidebar, and Settings. Keep the existing guided first-run flow.
 - [x] Use the normal Quit action between graphical test sessions.
+
+## User guide, notebook creation, and Linux updates
+
+- [x] Document the shipped workflows in [readme.md](readme.md) with screenshots from Shaypr.
+- [x] Add **New Notebook** to the library, illustrate the four layouts, and show **Add Page** below the page list. Fixed-size notebooks retain added sheets on save and export.
+- [x] Reuse the installer build cache on repeat installs. Document the first build and update flow in [BUILDING.md](BUILDING.md#install-shaypr-on-linux).
+- [x] Triage the Apple Notes research in [redesign.md](redesign.md#proposed-future-actions-ranked-for-review).
+
+## Reference research
+
+The notes below are reference material. The ranked proposals are in [redesign.md](redesign.md#proposed-future-actions-ranked-for-review).
 
 ### Theme shortlist
 

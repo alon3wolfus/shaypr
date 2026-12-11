@@ -25,19 +25,22 @@ if [[ $# == 0 ]]; then
 fi
 
 source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-cache_dir=${XDG_CACHE_HOME:-"$HOME/.cache"}
-mkdir -p -- "$cache_dir"
-work_dir=$(mktemp -d "$cache_dir/shaypr-install.XXXXXXXX")
-export CARGO_PROFILE_RELEASE_DEBUG=${CARGO_PROFILE_RELEASE_DEBUG:-0}
-trap 'rm -rf -- "$work_dir"' EXIT
-mkdir "$work_dir/source"
-tar --exclude='./.git' --exclude='./target' --exclude='./tmp' --exclude='./_mesonbuild' \
-    --exclude='./src' --exclude='./pkg' --exclude='*.pkg.tar.*' \
-    --exclude='./rnote-upstream' --exclude='./_flatpak_app' --exclude='./_flatpak_repo' \
-    -C "$source_dir" -cf - . | tar -C "$work_dir/source" -xf -
+cache_dir=${XDG_CACHE_HOME:-"$HOME/.cache"}/shaypr-install
+cache_key=$(printf '%s\0' "$source_dir" "$prefix" "$data_dir" | sha256sum)
+work_dir="$cache_dir/${cache_key%% *}"
+mkdir -p -- "$work_dir"
+exec {lock_fd}>"$work_dir/install.lock"
+flock "$lock_fd"
 
-meson setup "$work_dir/build" "$work_dir/source" -Dshaypr-install=true \
-    --prefix="$prefix" --datadir="$data_dir"
+export CARGO_PROFILE_RELEASE_DEBUG=${CARGO_PROFILE_RELEASE_DEBUG:-0}
+export CARGO_PROFILE_RELEASE_LTO=${CARGO_PROFILE_RELEASE_LTO:-thin}
+export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=${CARGO_PROFILE_RELEASE_CODEGEN_UNITS:-16}
+
+python3 "$source_dir/build-aux/sync_install_source.py" "$source_dir" "$work_dir/source"
+if [[ ! -f "$work_dir/build/build.ninja" ]]; then
+    meson setup "$work_dir/build" "$work_dir/source" -Dshaypr-install=true \
+        --prefix="$prefix" --datadir="$data_dir"
+fi
 meson compile -C "$work_dir/build"
 meson install -C "$work_dir/build" --no-rebuild
 

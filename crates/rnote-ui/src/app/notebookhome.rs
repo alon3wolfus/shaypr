@@ -36,8 +36,8 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
     controls.append(&heading);
     let open = gtk4::Button::with_label(&gettext("Open File…"));
     controls.append(&open);
-    let new = gtk4::Button::with_label(&gettext("Quick Note"));
-    new.set_action_name(Some("win.quick-note"));
+    let new = gtk4::Button::with_label(&gettext("New Notebook"));
+    new.set_action_name(Some("win.new-tab"));
     new.add_css_class("suggested-action");
     controls.append(&new);
     body.append(&controls);
@@ -209,16 +209,8 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
     }
 
     let quick_note = gio::SimpleAction::new("quick-note", None);
-    quick_note.connect_activate(clone!(#[weak] window, #[weak] stack, move |_, _| {
-        if window.app().app_settings().is_some_and(|settings| !settings.boolean("toolbar-setup-complete")) {
-            return;
-        }
-        stack.set_visible_child_name("editor");
-        if window.active_tab_canvas().is_none_or(|canvas| {
-            !canvas.empty() || canvas.output_file().is_some()
-        }) && let Some(action) = window.lookup_action("new-tab") {
-            action.activate(None);
-        }
+    quick_note.connect_activate(clone!(#[weak] window, move |_, _| {
+        window.choose_notebook_layout();
     }));
 
     window.add_action(&quick_note);
@@ -563,6 +555,7 @@ fn refresh_library(
             let preview = gtk4::Label::builder()
                 .xalign(0.0)
                 .wrap(true)
+                .max_width_chars(28)
                 .lines(2)
                 .ellipsize(gtk4::pango::EllipsizeMode::End)
                 .visible(false)

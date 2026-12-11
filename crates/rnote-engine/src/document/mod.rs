@@ -186,16 +186,21 @@ impl Document {
         widget_flags
     }
 
+    /// Explicit page count for fixed-size documents, including empty pages.
+    pub fn fixed_page_count(&self) -> Option<usize> {
+        (self.config.layout == Layout::FixedSize).then(|| {
+            (self.height / self.config.format.height()).round().max(1.0) as usize
+        })
+    }
+
     /// Adds a page when in fixed-size layout.
     ///
     /// Returns false when not in fixed-size layout.
     pub(crate) fn add_page_fixed_size(&mut self) -> bool {
-        if self.config.layout != Layout::FixedSize {
+        let Some(page_count) = self.fixed_page_count() else {
             return false;
-        }
-        let format_height = self.config.format.height();
-        let new_doc_height = self.height + format_height;
-        self.height = new_doc_height;
+        };
+        self.height = (page_count as f64 + 1.0) * self.config.format.height();
         true
     }
 

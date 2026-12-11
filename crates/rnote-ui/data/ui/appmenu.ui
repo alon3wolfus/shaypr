@@ -69,7 +69,7 @@
         </section>
         <section>
           <item>
-            <attribute name="label" translatable="yes">_New</attribute>
+            <attribute name="label" translatable="yes">New _Notebook…</attribute>
             <attribute name="action">win.new-tab</attribute>
           </item>
           <item>

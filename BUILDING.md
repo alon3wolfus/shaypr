@@ -302,6 +302,8 @@ Shaypr reads OneNote sections, notebooks and packages directly. Install Python 3
 
 From a checkout, run `./install.sh` as your desktop user after installing the build dependencies above. The installer places the executable in `~/.local/bin` and registers Shaypr in the XDG applications directory. Launch it with `rofi -show drun`. You can pass an absolute prefix for an isolated installation. With a custom prefix, add its `share` directory to `XDG_DATA_DIRS` for launcher discovery.
 
+To update an existing installation, quit Shaypr and rerun `./install.sh` with the same prefix. The installer keeps Meson and Cargo build files under `${XDG_CACHE_HOME:-$HOME/.cache}/shaypr-install`, so later runs reuse compiled dependencies and rebuild changed code. The first run with this installer builds the cache. If a toolchain or system library change requires a clean build, use an empty directory as `XDG_CACHE_HOME` for that run. The installer defaults to thin LTO and permits overrides via `CARGO_PROFILE_RELEASE_LTO` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS`.
+
 On Arch Linux, run `makepkg -si` from the checkout root. To build without installing, run `makepkg`, then install the resulting archive with `sudo pacman -U ./shaypr-0.14.2-2-x86_64.pkg.tar.zst` on x86-64. This checkout-based recipe packages current source edits. A downloadable pacman repository can be hosted independently of the AUR using `repo-add` and a signed repository configured in `pacman.conf`.
 
 The installed application uses the `io.github.alon3wolfus.Shaypr` settings profile. Existing development and upstream Rnote preferences remain under their respective application IDs.

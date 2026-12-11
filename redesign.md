@@ -43,5 +43,5 @@ These ratings cover the notes you supplied in `tasks.md`. They are proposals awa
 - [x] ~~Implement a notebook library, writing desk and optional two-step first-run flow.~~
 - [ ] Prototype and visually review both wide and narrow layouts, including palette placement for either hand.
 - [x] ~~Prioritize touch and PDF fidelity, then implement the selected local notebook and writing features.~~ See [tasks.md](tasks.md) for shipped items.
-- [ ] Verify the supported hold-to-snap shapes on the Latitude.
+- Verify the supported hold-to-snap shapes using the [Latitude device checks](tests.md#device-checks).
 - [ ] Record baseline startup, save/reopen, PDF fidelity and live ink measurements before changing the storage or rendering architecture.

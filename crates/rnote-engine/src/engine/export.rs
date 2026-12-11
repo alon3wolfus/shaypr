@@ -4,7 +4,7 @@ use crate::fileformats::rnoteformat::RnoteFile;
 use crate::fileformats::{FileFormatSaver, xoppformat};
 use anyhow::Context;
 use futures::channel::oneshot;
-use p2d::bounding_volume::BoundingVolume;
+use p2d::bounding_volume::{Aabb, BoundingVolume};
 use rayon::prelude::*;
 use rnote_compose::SplitOrder;
 use rnote_compose::transform::Transformable;
@@ -379,15 +379,29 @@ impl Engine {
                     .get_strokes_arc(&self.store.stroke_keys_as_rendered()),
             )
             .with_bounds(
-                self.bounds_w_content_extended()
-                    .unwrap_or(self.document.bounds()),
+                if self.document.fixed_page_count().is_some() {
+                    self.document.bounds()
+                } else {
+                    self.bounds_w_content_extended()
+                        .unwrap_or(self.document.bounds())
+                },
             )
             .with_background(self.document.config.background)
     }
 
     pub fn extract_pages_content(&self, page_order: SplitOrder) -> Vec<StrokeContent> {
-        self.pages_bounds_w_content(page_order)
-            .into_iter()
+        let bounds = if let Some(page_count) = self.document.fixed_page_count() {
+            let size = self.document.config.format.size();
+            (0..page_count)
+                .map(|index| {
+                    let origin = na::point![self.document.x, self.document.y + index as f64 * size.y];
+                    Aabb::new(origin, origin + size)
+                })
+                .collect()
+        } else {
+            self.pages_bounds_w_content(page_order)
+        };
+        bounds.into_iter()
             .map(|bounds| {
                 StrokeContent::default()
                     .with_strokes(
@@ -497,6 +511,15 @@ impl Engine {
     }
 
     /// Export the doc with the strokes as Pdf.
+    fn pdf_page_scale(&self) -> f64 {
+        // Cairo uses points. Preserve the configured physical paper size on fixed pages.
+        if self.document.fixed_page_count().is_some() {
+            72.0 / self.document.config.format.dpi()
+        } else {
+            1.0
+        }
+    }
+
     fn export_doc_as_pdf_bytes(
         &self,
         title: String,
@@ -506,7 +529,8 @@ impl Engine {
         let doc_export_prefs =
             doc_export_prefs_override.unwrap_or(self.config.read().export_prefs.doc_export_prefs);
         let pages_content = self.extract_pages_content(doc_export_prefs.page_order);
-        let format_size = self.document.config.format.size();
+        let scale = self.pdf_page_scale();
+        let format_size = self.document.config.format.size() * scale;
 
         rayon::spawn(move || {
             let result = || -> anyhow::Result<Vec<u8>> {
@@ -534,6 +558,7 @@ impl Engine {
                             continue;
                         };
                         cairo_cx.save()?;
+                        cairo_cx.scale(scale, scale);
                         cairo_cx.translate(-page_bounds.mins[0], -page_bounds.mins[1]);
                         page_content.draw_to_cairo(
                             &cairo_cx,
@@ -730,13 +755,15 @@ impl Engine {
     ) -> oneshot::Receiver<anyhow::Result<Vec<Vec<u8>>>> {
         let (sender, receiver) = oneshot::channel();
         let pages = self.extract_pages_content(prefs.page_order);
+        let scale = self.pdf_page_scale();
         rayon::spawn(move || {
             let result = pages.into_par_iter().map(|page| {
                 let bounds = page.bounds().context("PDF page has no bounds")?;
-                let size = bounds.extents();
+                let size = bounds.extents() * scale;
                 let surface = cairo::PdfSurface::for_stream(size.x, size.y, Vec::<u8>::new())?;
                 {
                     let context = cairo::Context::new(&surface)?;
+                    context.scale(scale, scale);
                     context.translate(-bounds.mins.x, -bounds.mins.y);
                     page.draw_to_cairo(
                         &context, prefs.with_background, prefs.with_pattern, prefs.optimize_printing,
@@ -1113,6 +1140,35 @@ mod pdf_export_tests {
     use super::*;
     use rnote_compose::penpath::Element;
     use std::{sync::Arc, time::Instant};
+
+    #[test]
+    fn fixed_size_notebook_exports_blank_pages_after_reopen() {
+        let mut engine = Engine::default();
+        engine.document.config.format.set_width(210.0 / 25.4 * 96.0);
+        engine.document.config.format.set_height(297.0 / 25.4 * 96.0);
+        let _ = engine.set_doc_layout(crate::document::Layout::FixedSize);
+        let _ = engine.doc_add_page_fixed_size();
+        let _ = engine.doc_add_page_fixed_size();
+        let snapshot = engine.take_snapshot();
+        let mut reopened = Engine::default();
+        let _ = reopened.load_snapshot(snapshot);
+        assert_eq!(reopened.document.fixed_page_count(), Some(3));
+
+        let pages = futures::executor::block_on(reopened.export_doc_pages(Some(DocPagesExportPrefs {
+            export_format: DocPagesExportFormat::Pdf,
+            ..DocPagesExportPrefs::default()
+        })))
+        .unwrap()
+        .unwrap();
+        assert_eq!(pages.len(), 3);
+        for bytes in pages {
+            let pdf = hayro::hayro_syntax::Pdf::new(Arc::new(bytes)).unwrap();
+            assert_eq!(pdf.pages().len(), 1);
+            let media = pdf.pages()[0].media_box();
+            assert!((media.width() - 595.28).abs() < 0.5);
+            assert!((media.height() - 841.89).abs() < 0.5);
+        }
+    }
 
     #[test]
     fn exporting_an_annotated_pdf_keeps_ink_on_all_three_pages() {
