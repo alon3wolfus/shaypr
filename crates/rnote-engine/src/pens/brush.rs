@@ -380,8 +380,13 @@ enum HeldShape {
     Arrow {
         start: Element,
         tip: na::Vector2<f64>,
-        handle: na::Vector2<f64>,
+        tip_handle: Option<na::Vector2<f64>>,
         head_ratio: f64,
+    },
+    ArrowHead {
+        tip: na::Vector2<f64>,
+        back: na::Vector2<f64>,
+        handle_radius: f64,
     },
     Ellipse {
         center: na::Vector2<f64>,
@@ -407,7 +412,7 @@ impl HeldShape {
         let length = span.norm();
         let path_length: f64 = samples.windows(2)
             .map(|pair| (pair[1].pos - pair[0].pos).norm()).sum();
-        if let Some(arrow) = fit_arrow(samples, zoom) {
+        if let Some(arrow) = fit_arrow(samples, zoom, false) {
             return Some(arrow);
         }
 
@@ -418,6 +423,15 @@ impl HeldShape {
                 (span.x * offset.y - span.y * offset.x).abs() <= tolerance * length
             }) {
                 return Some(Self::Line { start: first });
+            }
+        }
+
+        // A head-first stroke finishes at the tail. Keep its tip anchored
+        // while the user adjusts the shaft before lifting.
+        if length * zoom >= 16.0 && path_length > length * 1.1 {
+            let reversed: Vec<_> = samples.iter().rev().copied().collect();
+            if let Some(arrow) = fit_arrow(&reversed, zoom, true) {
+                return Some(arrow);
             }
         }
 
@@ -476,19 +490,52 @@ impl HeldShape {
         };
         let point = |position| Element::new(position, endpoint.pressure);
         match self {
-            Self::Line { start } => PenPath::new_w_segments(*start, [Segment::LineTo { end: endpoint }]),
-            Self::Arrow { start, tip, handle, head_ratio } => {
-                let tip = tip + (endpoint.pos - handle);
+            Self::Line { start } => {
+                PenPath::new_w_segments(*start, [Segment::LineTo { end: endpoint }])
+            }
+            Self::Arrow {
+                start,
+                tip,
+                tip_handle,
+                head_ratio,
+            } => {
+                let (start, tip) = match tip_handle {
+                    Some(handle) => (*start, tip + (endpoint.pos - handle)),
+                    None => (endpoint, *tip),
+                };
                 let shaft = tip - start.pos;
                 let back = -shaft * *head_ratio;
                 let side = na::vector![-back.y, back.x] * 0.55;
-                PenPath::new_w_segments(*start, [tip, tip + back + side, tip, tip + back - side]
-                    .into_iter().map(|position| Segment::LineTo { end: point(position) }))
+                PenPath::new_w_segments(
+                    start,
+                    [tip, tip + back + side, tip, tip + back - side]
+                        .into_iter()
+                        .map(|position| Segment::LineTo {
+                            end: point(position),
+                        }),
+                )
+            }
+            Self::ArrowHead {
+                tip,
+                back,
+                handle_radius,
+            } => {
+                let back = back * scale(tip, *handle_radius);
+                let side = na::vector![-back.y, back.x] * 0.55;
+                PenPath::new_w_segments(
+                    point(tip + back + side),
+                    [
+                        Segment::LineTo { end: point(*tip) },
+                        Segment::LineTo {
+                            end: point(tip + back - side),
+                        },
+                    ],
+                )
             }
             Self::Ellipse { center, axes, handle_radius } => {
                 let zoom = scale(center, *handle_radius);
                 let at = |index: usize| {
-                    let angle = std::f64::consts::TAU * index as f64 / 64.0;
+                    let angle = std::f64::consts::TAU * (index % 64) as f64 / 64.0;
                     point(center + na::vector![angle.cos(), angle.sin()].component_mul(axes) * zoom)
                 };
                 PenPath::new_w_segments(at(0), (1..=64).map(|i| Segment::LineTo { end: at(i) }))
@@ -505,7 +552,94 @@ impl HeldShape {
     }
 }
 
-fn fit_arrow(samples: &[Element], zoom: f64) -> Option<HeldShape> {
+// Match a separately drawn chevron to either end of a nearby straight stroke.
+// Leave the shaft untouched so undoing the head restores the original ink.
+fn fit_arrow_head(samples: &[Element], engine: &Engine) -> Option<HeldShape> {
+    let zoom = engine.camera.total_zoom();
+    let a = samples.first()?.pos;
+    let b = samples.last()?.pos;
+    let width = (b - a).norm();
+    if samples.len() < 3 || width * zoom < 8.0 {
+        return None;
+    }
+    let middle = (a + b) * 0.5;
+    let bounds = Aabb::from_half_extents(middle.into(), na::Vector2::repeat(width * 1.8));
+    let mut best = None;
+    let mut distance = f64::INFINITY;
+    for key in engine
+        .store
+        .stroke_keys_as_rendered_intersecting_bounds(bounds)
+        .into_iter()
+        .rev()
+    {
+        let Some(Stroke::BrushStroke(stroke)) = engine.store.get_stroke_ref(key) else {
+            continue;
+        };
+        let path = &stroke.path;
+        let Some(last) = path.segments.last() else {
+            continue;
+        };
+        let first = path.start.pos;
+        let last = last.end().pos;
+        let length = (last - first).norm();
+        if length * zoom < 30.0 || width > length * 0.85 {
+            continue;
+        }
+        let (tail, tip) = if (middle - last).norm() < (middle - first).norm() {
+            (first, last)
+        } else {
+            (last, first)
+        };
+        let axis = (tip - tail) / length;
+        let side = na::vector![-axis.y, axis.x];
+        // The two wings must straddle the shaft, with the bend near its end.
+        if (a - tip).dot(&side) * (b - tip).dot(&side) >= 0.0
+            || (a - b).dot(&axis).abs() > width * 0.5
+            || (middle - tip).dot(&side).abs() > width * 0.25
+            || path
+                .segments
+                .iter()
+                .any(|s| (s.end().pos - tail).dot(&side).abs() > length * 0.07)
+        {
+            continue;
+        }
+        let (index, apex) = samples
+            .iter()
+            .enumerate()
+            .max_by(|(_, p), (_, q)| p.pos.dot(&axis).total_cmp(&q.pos.dot(&axis)))?;
+        let gap = (apex.pos - tip).norm();
+        let depth = (apex.pos - middle).dot(&axis);
+        if gap >= distance
+            || gap > (width * 0.42).max(6.0 / zoom)
+            || depth < width * 0.32
+            || depth > width * 1.8
+            || depth > length * 0.6
+            || (apex.pos - middle).dot(&side).abs() > width * 0.25
+            || index == 0
+            || index + 1 == samples.len()
+        {
+            continue;
+        }
+        let straight = |wing: &[Element], end: na::Vector2<f64>| {
+            let delta = end - apex.pos;
+            wing.iter().all(|p| {
+                let t = ((p.pos - apex.pos).dot(&delta) / delta.norm_squared()).clamp(0.0, 1.0);
+                (p.pos - apex.pos - delta * t).norm() <= width * 0.16
+            })
+        };
+        if straight(&samples[..index], a) && straight(&samples[index..], b) {
+            distance = gap;
+            best = Some(HeldShape::ArrowHead {
+                tip,
+                back: -axis * depth,
+                handle_radius: (b - tip).norm(),
+            });
+        }
+    }
+    best
+}
+
+fn fit_arrow(samples: &[Element], zoom: f64, head_first: bool) -> Option<HeldShape> {
     let start = *samples.first()?;
     let handle = samples.last()?.pos;
     // A retraced head can overshoot the first tip. Use the first arrival
@@ -553,7 +687,7 @@ fn fit_arrow(samples: &[Element], zoom: f64) -> Option<HeldShape> {
     Some(HeldShape::Arrow {
         start,
         tip,
-        handle,
+        tip_handle: (!head_first).then_some(handle),
         head_ratio: ((wings[0] + wings[1]) * 0.5 / length).clamp(0.07, 0.4),
     })
 }
@@ -695,8 +829,11 @@ impl TouchBrushStroke {
         );
     }
 
-    pub fn snap_held_shape(&mut self, zoom: f64) -> bool {
-        let Some(shape) = self.samples.as_deref().and_then(|samples| HeldShape::fit(samples, zoom)) else {
+    pub fn snap_held_shape(&mut self, engine: &Engine) -> bool {
+        let zoom = engine.camera.total_zoom();
+        let Some(shape) = self.samples.as_deref().and_then(|samples| {
+            HeldShape::fit(samples, zoom).or_else(|| fit_arrow_head(samples, engine))
+        }) else {
             return false;
         };
         self.stroke.path = shape.path(self.last_element);
@@ -887,6 +1024,12 @@ mod tests {
             Element::new(na::vector![x, y], Element::PRESSURE_DEFAULT)
         }).collect();
         assert!(matches!(HeldShape::fit(&samples, 1.0), Some(HeldShape::Arrow { .. })));
+        let reversed: Vec<_> = samples.iter().rev().copied().collect();
+        let arrow = HeldShape::fit(&reversed, 1.0).unwrap();
+        let tail = Element::new(na::vector![-10., 20.], 0.5);
+        let adjusted = arrow.path(tail);
+        assert_eq!(adjusted.start.pos, tail.pos);
+        assert_eq!(adjusted.segments[0].end().pos, na::vector![100., 0.]);
     }
 
     #[test]
@@ -913,6 +1056,108 @@ mod tests {
     }
 
     #[test]
+    fn snapped_outlines_render_every_edge_including_the_closing_segment() {
+        let point = |x, y| Element::new(na::vector![x, y], 1.);
+        let ellipse = |ry: f64| {
+            (0..=64)
+                .map(|i| {
+                    let angle = std::f64::consts::TAU * i as f64 / 64.;
+                    point(128. + 110. * angle.cos(), 128. + ry * angle.sin())
+                })
+                .collect::<Vec<_>>()
+        };
+        for samples in [
+            vec![
+                point(30., 220.),
+                point(30., 30.),
+                point(220., 30.),
+                point(220., 220.),
+                point(30., 220.),
+            ],
+            vec![
+                point(30., 220.),
+                point(128., 30.),
+                point(220., 220.),
+                point(30., 220.),
+            ],
+            ellipse(110.),
+            ellipse(60.),
+        ] {
+            let shape = HeldShape::fit(&samples, 1.).unwrap();
+            let path = shape.path(*samples.last().unwrap());
+            assert_eq!(path.segments.last().unwrap().end().pos, path.start.pos);
+            let stroke = BrushStroke::from_penpath(path, Style::Smooth(Default::default()));
+            let mut surface = cairo::ImageSurface::create(cairo::Format::ARgb32, 256, 256).unwrap();
+            {
+                let cx = cairo::Context::new(&surface).unwrap();
+                let mut render = piet_cairo::CairoRenderContext::new(&cx);
+                stroke.draw(&mut render, 1.).unwrap();
+                render.finish().unwrap();
+            }
+            let stride = surface.stride() as usize;
+            let data = surface.data().unwrap();
+            let mut prev = stroke.path.start.pos;
+            for seg in &stroke.path.segments {
+                let mid = (prev + seg.end().pos) * 0.5;
+                let index = mid.y as usize * stride + mid.x as usize * 4;
+                assert!(
+                    data[index..index + 4].iter().any(|&v| v != 0),
+                    "missing ink at {mid:?}"
+                );
+                prev = seg.end().pos;
+            }
+        }
+    }
+
+    #[test]
+    fn separate_chevron_snaps_to_either_shaft_end_and_undo_keeps_the_line() {
+        let now = Instant::now();
+        for angle in [0., 0.7, 1.57, 3.14, -1.57] {
+            let rotation = na::Rotation2::new(angle);
+            let point =
+                |x, y| Element::new(na::vector![500., 500.] + rotation * na::vector![x, y], 0.5);
+            let mut engine = Engine::default();
+            let head = [
+                point(-51., -59.),
+                point(-18., -30.),
+                point(25., 6.),
+                point(-37., 54.),
+            ];
+            assert!(fit_arrow_head(&head, &engine).is_none());
+            let mut shaft = [
+                point(-343., 6.),
+                point(-205., 8.),
+                point(-90., 1.),
+                point(0., 0.),
+            ];
+            if angle > 0. {
+                shaft.reverse();
+            }
+            let mut line = engine.begin_touch_brush(shaft[0], now, false).unwrap();
+            for &p in &shaft[1..] {
+                line.update(p, now);
+            }
+            let _ = engine.commit_touch_brush(line, None, now);
+            let mut stroke = engine.begin_touch_brush(head[0], now, true).unwrap();
+            for &p in &head[1..] {
+                stroke.update(p, now);
+            }
+            assert!(stroke.snap_held_shape(&engine));
+            assert!(matches!(stroke.shape, Some(HeldShape::ArrowHead { .. })));
+            assert!((stroke.stroke.path.segments[0].end().pos - point(0., 0.).pos).norm() < 2.);
+            let _ = engine.commit_touch_brush(stroke, None, now);
+            assert_eq!(engine.store.stroke_keys_as_rendered().len(), 2);
+            let _ = engine.undo(now);
+            assert_eq!(engine.store.stroke_keys_as_rendered().len(), 1);
+            let away = head.map(|mut p| {
+                p.pos.y += 700.;
+                p
+            });
+            assert!(fit_arrow_head(&away, &engine).is_none());
+        }
+    }
+
+    #[test]
     fn sparse_touch_outlines_snap_and_commit() {
         let now = Instant::now();
         let cases: &[(&[(f64, f64)], usize)] = &[
@@ -927,7 +1172,7 @@ mod tests {
             for &sample in &samples[1..] {
                 stroke.update(sample, now);
             }
-            assert!(stroke.snap_held_shape(1.0), "{points:?}");
+            assert!(stroke.snap_held_shape(&engine), "{points:?}");
             assert_eq!(stroke.stroke.path.segments.len(), *segments);
             let _ = engine.commit_touch_brush(stroke, None, now);
             assert_eq!(engine.store.stroke_keys_as_rendered().len(), 1);
@@ -943,7 +1188,7 @@ mod tests {
         for i in 1..8 {
             stroke.update(point(20.0 + i as f64 * 11.0, 60.0 + (i % 2) as f64 * 3.0), now);
         }
-        assert!(stroke.snap_held_shape(1.0));
+        assert!(stroke.snap_held_shape(&engine));
         stroke.update(point(125.0, 80.0), now);
         let _ = engine.commit_touch_brush(stroke, Some(point(135.0, 85.0)), now);
         let keys = engine.store.stroke_keys_as_rendered();

@@ -258,7 +258,9 @@ impl Composer<SmoothOptions> for PenPath {
         cx.save().unwrap();
 
         for seg in self.segments.iter() {
-            if seg.end().pos == self.start.pos {
+            // A return to the path origin closes the outline. Only skip
+            // zero-length lines, never the closing edge or a looping curve.
+            if matches!(seg, Segment::LineTo { end } if end.pos == prev.pos) {
                 continue;
             } else {
                 single_pos = false;

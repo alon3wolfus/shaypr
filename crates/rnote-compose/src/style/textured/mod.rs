@@ -46,7 +46,9 @@ impl Composer<TexturedOptions> for PenPath {
         let mut prev = self.start;
 
         for seg in self.segments.iter() {
-            if seg.end().pos == self.start.pos {
+            // A return to the path origin closes the outline. Only skip
+            // zero-length lines, never the closing edge or a looping curve.
+            if matches!(seg, Segment::LineTo { end } if end.pos == prev.pos) {
                 options.advance_seed();
                 continue;
             }

@@ -146,7 +146,12 @@ In **Advanced**, choose a tool and explicitly open **Options**. Use the stroke a
 
 *Open Vertical-Space Tool Configuration to limit movement by page borders.*
 
-For freehand shape snapping, turn on **Hold to Snap Shapes** in the canvas menu. Draw a line, circle, oval, rectangle, triangle, or arrow with the pen, then pause with the tip still down. Adjust the preview before lifting to commit it. Close rectangles and triangles near the start. For an arrow, draw toward the tip, draw back along one wing, retrace to the tip and draw the other wing without lifting. Pause for about 0.4 seconds. Recognition is automatic. For a specific geometric shape, use **Shaper** instead. Use Undo if the result needs replacing.
+Turn on **Hold to Snap Shapes** in the canvas menu. Draw a line, circle, oval, rectangle or triangle and pause for about 0.4 seconds with the tip still down. Finish closed shapes near the starting point. Shaypr recognizes the shape automatically. Adjust the preview before lifting, or use Undo to try again.
+
+**Draw an arrow** in any direction.
+
+- **Two strokes.** Draw a straight shaft and lift. Draw a V with its point near either end of the shaft, like the `>` in `→`. Hold at the end of the second wing. The head snaps onto the shaft. Move before lifting to resize it. Undo removes the head and leaves the original line. Repeat at the other end for a double-headed arrow.
+- **One stroke.** Draw the shaft to the tip, draw one wing, retrace to the tip and draw the second wing. Hold to snap. You can also start with the wings, return to the tip and draw the shaft out to the tail. For a precise arrow without a hold, choose the arrow in **Shaper → Options**.
 
 ### Format text, add checklists, and lay out tables
 

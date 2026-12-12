@@ -47,7 +47,6 @@ impl RnCanvas {
             let Some(canvas) = canvas.upgrade() else {
                 return glib::ControlFlow::Break;
             };
-            let zoom = canvas.engine_ref().camera.total_zoom();
             let snapped = {
                 let mut state = canvas.imp().multi_brush.borrow_mut();
                 let Some(stroke) = state.strokes.get_mut(&sequence).filter(|stroke| stroke.began == began) else {
@@ -57,7 +56,7 @@ impl RnCanvas {
                     return glib::ControlFlow::Continue;
                 }
                 stroke.checked = true;
-                stroke.brush.snap_held_shape(zoom)
+                stroke.brush.snap_held_shape(&canvas.engine_ref())
             };
             if snapped {
                 canvas.queue_draw();
