@@ -1,3 +1,7 @@
+# Building Shaypr
+
+For the Linux app and CLI, go to [Install Shaypr on Linux](#install-shaypr-on-linux). The Rnote checkout, nightly builds and Flatpak examples below are upstream development instructions.
+
 # Prerequisites
 
 First install git, clone the repository and init its submodules:
@@ -300,9 +304,22 @@ Shaypr reads OneNote sections, notebooks and packages directly. Install Python 3
 
 ## Install Shaypr on Linux
 
-From a checkout, run `./install.sh` as your desktop user after installing the build dependencies above. The installer places the executable in `~/.local/bin` and registers Shaypr in the XDG applications directory. Launch it with `rofi -show drun`. You can pass an absolute prefix for an isolated installation. With a custom prefix, add its `share` directory to `XDG_DATA_DIRS` for launcher discovery.
+Use the [Shaypr checkout](https://github.com/alon3wolfus/shaypr). The workspace requires Rust 1.89 or newer. Install Cargo, Python 3, Meson, Ninja, CMake, a C++ compiler, Clang, gettext, pkg-config, fontconfig, `flock` from util-linux and the development dependencies in [Build with Meson](#build-with-meson). Check GTK 4.18+, libadwaita 1.7+, GLib 2.76+ and Cairo 1.18+. On Arch, see the dependencies and build dependencies in [PKGBUILD](PKGBUILD).
 
-To update an existing installation, quit Shaypr and rerun `./install.sh` with the same prefix. The installer keeps Meson and Cargo build files under `${XDG_CACHE_HOME:-$HOME/.cache}/shaypr-install`, so later runs reuse compiled dependencies and rebuild changed code. The first run with this installer builds the cache. If a toolchain or system library change requires a clean build, use an empty directory as `XDG_CACHE_HOME` for that run. The installer defaults to thin LTO and permits overrides via `CARGO_PROFILE_RELEASE_LTO` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS`.
+Run `./install.sh` from the checkout as your desktop user. The script builds and installs `~/.local/bin/shaypr` and `~/.local/bin/shaypr-cli`, and registers Shaypr in the XDG applications directory. Start it from the app menu or `rofi -show drun`. For an isolated installation, run `./install.sh /absolute/prefix` and add the prefix’s `share` directory to `XDG_DATA_DIRS` for launcher discovery.
+
+### Update an existing installation
+
+Save and quit Shaypr, update your checkout and run the same installer command again. Leave your previous installation in place. The first line tells you whether the installer is preparing or reusing a build. The app and CLI share a single locked Cargo build.
+
+- **Keep the cache.** Meson and Cargo outputs live under `${XDG_CACHE_HOME:-$HOME/.cache}/shaypr-install`. The installation prefix and data directory identify the build. Moving or recloning the source can reuse the same build. The installer also recognizes compatible older caches and keeps them at their original paths.
+- **Keep the build settings stable.** A first build, an empty cache, a new compiler or changed compiler flags may require recompiling dependencies. The desktop installer uses release optimization, thin LTO and 16 codegen units. It respects `CARGO_HOME`, `CARGO_TARGET_DIR`, `CARGO_PROFILE_RELEASE_LTO` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS`. Existing private Cargo download caches stay in use. Fresh installs share Cargo’s normal registry and Git downloads.
+- **For a clean rebuild**, use an empty directory as `XDG_CACHE_HOME` and leave `CARGO_TARGET_DIR` unset. Keep the original cache until you know the new installation works.
+- **Check the installer logic** with `python3 -B -m unittest discover -s build-aux/tests`. See [the feature checklist](test.md#install-start-and-create) for the launcher and update checks.
+
+For frequent local code changes, you can [enable Cargo’s incremental cache](https://doc.rust-lang.org/cargo/reference/profiles.html#incremental) with `CARGO_PROFILE_RELEASE_INCREMENTAL=true ./install.sh`. Use that setting consistently for subsequent runs. Switching profiles can rebuild the local crates. In the [installation checks](tests.md#installation-checks-on-12-december-2026) a small UI edit took 121 seconds with incremental compilation and 134 seconds with the default. The extra cache grew to 730 MiB. An unchanged update only needed the normal installer cache.
+
+### Arch package
 
 On Arch Linux, run `makepkg -si` from the checkout root. To build without installing, run `makepkg`, then install the resulting archive with `sudo pacman -U ./shaypr-0.14.2-2-x86_64.pkg.tar.zst` on x86-64. This checkout-based recipe packages current source edits. A downloadable pacman repository can be hosted independently of the AUR using `repo-add` and a signed repository configured in `pacman.conf`.
 

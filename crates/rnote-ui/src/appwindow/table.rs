@@ -41,21 +41,34 @@ pub(super) fn show(window: &RnAppWindow) {
         .default_height(280)
         .child(&content)
         .build();
-    insert.connect_clicked(clone!(#[weak] dialog, #[weak] canvas, #[weak] input, #[weak] status, move |_| {
-        let buffer = input.buffer();
-        let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), true);
-        let Some(rows) = parse_rows(&text) else {
-            status.set_label(&gettext("Use up to 12 rows, 12 columns, and 120 characters per cell."));
-            return;
-        };
-        let origin = canvas.engine_ref().camera.viewport().mins.coords + na::vector![36.0, 36.0];
-        let strokes = table_strokes(&rows, origin);
-        let flags = canvas.engine_mut().import_generated_content(
-            strokes.into_iter().map(|stroke| (stroke, None)).collect(), false,
-        );
-        canvas.emit_handle_widget_flags(flags);
-        dialog.destroy();
-    }));
+    insert.connect_clicked(clone!(
+        #[weak]
+        dialog,
+        #[weak]
+        canvas,
+        #[weak]
+        input,
+        #[weak]
+        status,
+        move |_| {
+            let buffer = input.buffer();
+            let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), true);
+            let Some(rows) = parse_rows(&text) else {
+                status.set_label(&gettext(
+                    "Use up to 12 rows, 12 columns, and 120 characters per cell.",
+                ));
+                return;
+            };
+            let origin = canvas.determine_stroke_import_pos(None);
+            let strokes = table_strokes(&rows, origin);
+            let flags = canvas.engine_mut().import_generated_content(
+                strokes.into_iter().map(|stroke| (stroke, None)).collect(),
+                false,
+            );
+            canvas.emit_handle_widget_flags(flags);
+            dialog.destroy();
+        }
+    ));
     dialog.present();
     input.grab_focus();
 }

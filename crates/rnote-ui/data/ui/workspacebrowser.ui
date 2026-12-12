@@ -176,20 +176,11 @@
           </object>
         </child>
         <child>
-          <object class="GtkSeparator" id="corner_filler">
-            <property name="valign">end</property>
-            <property name="orientation">horizontal</property>
-            <layout>
-              <property name="column">2</property>
-              <property name="row">0</property>
-            </layout>
-          </object>
-        </child>
-        <child>
           <object class="RnWorkspacesBar" id="workspacesbar">
             <layout>
               <property name="column">2</property>
-              <property name="row">1</property>
+              <property name="row">0</property>
+              <property name="row-span">2</property>
             </layout>
           </object>
         </child>

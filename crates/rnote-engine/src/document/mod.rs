@@ -20,6 +20,7 @@ use p2d::bounding_volume::{Aabb, BoundingVolume};
 use rnote_compose::ext::{AabbExt, Vector2Ext};
 use rnote_compose::{Color, SplitOrder};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EmbeddedAttachment {
@@ -43,6 +44,13 @@ pub struct Document {
     pub height: f64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub imported_page_titles: Vec<String>,
+    /// Explicit sheets in the first column of a growing canvas, including empty sheets.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub(crate) added_page_rows: BTreeSet<usize>,
+    /// The original number of sheets if shorter paper needs extra rows for ink.
+    /// Restoring the old paper should not make those rows permanent blanks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) pages_before_reformat: Option<usize>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub embedded_attachments: Vec<EmbeddedAttachment>,
 }
@@ -56,6 +64,8 @@ impl Default for Document {
             width: Format::default().width(),
             height: Format::default().height(),
             imported_page_titles: Vec::new(),
+            added_page_rows: Default::default(),
+            pages_before_reformat: None,
             embedded_attachments: Vec::new(),
         }
     }
@@ -116,25 +126,15 @@ impl Document {
         &mut self,
         store: &StrokeStore,
         camera: &Camera,
+        minimum_pages: usize,
     ) -> WidgetFlags {
-        let mut widget_flags = WidgetFlags::default();
-        match self.config.layout {
-            Layout::FixedSize => {
-                widget_flags.resize |= self.resize_doc_fixed_size_layout(store);
-            }
-            Layout::ContinuousVertical => {
-                widget_flags.resize |= self.resize_doc_continuous_vertical_layout(store);
-            }
-            Layout::SemiInfinite => {
-                widget_flags.resize |=
-                    self.resize_doc_semi_infinite_layout(camera.viewport(), store, true);
-            }
-            Layout::Infinite => {
-                widget_flags.resize |=
-                    self.resize_doc_infinite_layout(camera.viewport(), store, true);
-            }
+        if self.config.layout != Layout::FixedSize {
+            return self.resize_autoexpand(store, camera);
         }
-        widget_flags
+        WidgetFlags {
+            resize: self.resize_doc_fixed_size_layout(store, minimum_pages),
+            ..Default::default()
+        }
     }
 
     pub(crate) fn resize_autoexpand(
@@ -201,6 +201,7 @@ impl Document {
             return false;
         };
         self.height = (page_count as f64 + 1.0) * self.config.format.height();
+        self.pages_before_reformat = None;
         true
     }
 
@@ -208,21 +209,26 @@ impl Document {
     ///
     /// Returns false when not in fixed-size layout.
     pub(crate) fn remove_page_fixed_size(&mut self) -> bool {
-        if self.config.layout != Layout::FixedSize || self.height <= self.config.format.height() {
+        let Some(count) = self.fixed_page_count().filter(|&count| count > 1) else {
             return false;
-        }
-        self.height -= self.config.format.height();
+        };
+        self.height = (count - 1) as f64 * self.config.format.height();
+        self.pages_before_reformat = self.pages_before_reformat.filter(|&n| n < count - 1);
         true
     }
 
     /// Returns true if a resize happened.
     #[must_use = "Determines if the resize flag should be set"]
-    fn resize_doc_fixed_size_layout(&mut self, store: &StrokeStore) -> bool {
+    fn resize_doc_fixed_size_layout(&mut self, store: &StrokeStore, minimum_pages: usize) -> bool {
         let format_height = self.config.format.height();
 
         let new_width = self.config.format.width();
-        // max(1.0) because then 'fraction'.ceil() is at least 1
-        let new_height = ((store.calc_height().max(1.0)) / format_height).ceil() * format_height;
+        // A PDF background that ends exactly on a sheet boundary may differ
+        // by a fraction of a pixel after scaling and native serialization.
+        let content_height =
+            store.calc_height() - crate::Engine::STROKE_BOUNDS_INTERSECTION_TOLERANCE;
+        let content_pages = (content_height / format_height).ceil();
+        let new_height = content_pages.max(minimum_pages.max(1) as f64) * format_height;
 
         set_dimensions_checked(
             &mut self.x,
@@ -240,7 +246,7 @@ impl Document {
     #[must_use = "Determines if the resize flag should be set"]
     fn resize_doc_continuous_vertical_layout(&mut self, store: &StrokeStore) -> bool {
         let padding_bottom = self.config.format.height();
-        let new_height = store.calc_height() + padding_bottom;
+        let new_height = (store.calc_height() + padding_bottom).max(self.added_pages_bottom());
         let new_width = self.config.format.width();
 
         set_dimensions_checked(
@@ -253,6 +259,12 @@ impl Document {
             new_width,
             new_height,
         )
+    }
+
+    fn added_pages_bottom(&self) -> f64 {
+        self.added_page_rows
+            .last()
+            .map_or(0.0, |&row| (row as f64 + 1.0) * self.config.format.height())
     }
 
     /// Resizes the document to include the viewport for the semi-infinite layout mode.
@@ -273,6 +285,7 @@ impl Document {
         let padding = na::vector![padding_horizontal, padding_vertical];
 
         let mut new_bounds = self.bounds();
+        new_bounds.maxs.y = new_bounds.maxs.y.max(self.added_pages_bottom());
         let mut minimum_bounds = viewport.extend_right_and_bottom_by(padding);
         minimum_bounds.mins = minimum_bounds.mins.simd_max(new_bounds.mins);
 
@@ -324,6 +337,7 @@ impl Document {
         let padding = na::vector![padding_horizontal, padding_vertical];
 
         let mut new_bounds = self.bounds();
+        new_bounds.maxs.y = new_bounds.maxs.y.max(self.added_pages_bottom());
         let minimum_bounds = viewport.extend_by(padding);
 
         if !new_bounds.contains(&minimum_bounds) {

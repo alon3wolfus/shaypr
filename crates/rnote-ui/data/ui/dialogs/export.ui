@@ -90,10 +90,6 @@
                                     </child>
                                     <child>
                                       <object class="GtkButton" id="export_doc_export_file_button">
-                                        <layout>
-                                          <property name="column">1</property>
-                                          <property name="row">1</property>
-                                        </layout>
                                         <property name="icon_name">folder-open-symbolic</property>
                                       </object>
                                     </child>
@@ -296,10 +292,6 @@ are cut into pages</property>
                                     </child>
                                     <child>
                                       <object class="GtkButton" id="export_doc_pages_export_dir_button">
-                                        <layout>
-                                          <property name="column">1</property>
-                                          <property name="row">1</property>
-                                        </layout>
                                         <property name="icon_name">folder-open-symbolic</property>
                                       </object>
                                     </child>
@@ -500,10 +492,6 @@ to the actual size on the document</property>
                                     </child>
                                     <child>
                                       <object class="GtkButton" id="export_selection_export_file_button">
-                                        <layout>
-                                          <property name="column">1</property>
-                                          <property name="row">1</property>
-                                        </layout>
                                         <property name="icon_name">folder-open-symbolic</property>
                                       </object>
                                     </child>

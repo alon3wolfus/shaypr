@@ -407,6 +407,10 @@ impl HeldShape {
         let length = span.norm();
         let path_length: f64 = samples.windows(2)
             .map(|pair| (pair[1].pos - pair[0].pos).norm()).sum();
+        if let Some(arrow) = fit_arrow(samples, zoom) {
+            return Some(arrow);
+        }
+
         if length * zoom >= 30.0 && path_length <= length * 1.30 {
             let tolerance = (length * 0.11).max(4.0 / zoom);
             if samples.iter().all(|point| {
@@ -417,10 +421,6 @@ impl HeldShape {
             }
         }
 
-        if let Some(arrow) = fit_arrow(samples, zoom) {
-            return Some(arrow);
-        }
-
         let (min, max) = samples.iter().fold((first.pos, first.pos), |(min, max), point| {
             (min.inf(&point.pos), max.sup(&point.pos))
         });
@@ -428,6 +428,18 @@ impl HeldShape {
         let radius = (size.x + size.y) * 0.25;
         let center = (min + max) * 0.5;
         let handle_radius = (last.pos - center).norm();
+        if size.x.min(size.y) * zoom >= 14.0
+            && length <= size.norm() * 0.28
+            && path_length >= (size.x + size.y) * 1.55
+            && path_length <= (size.x + size.y) * 2.6
+            && let Some(vertices) = fit_box(samples, min, max)
+        {
+            return Some(Self::Polygon {
+                center,
+                vertices,
+                handle_radius,
+            });
+        }
         if size.x.min(size.y) * zoom >= 14.0
             && length <= (size.x.min(size.y) * 0.32).max(8.0 / zoom)
             && path_length >= (size.x + size.y) * 1.45
@@ -496,40 +508,83 @@ impl HeldShape {
 fn fit_arrow(samples: &[Element], zoom: f64) -> Option<HeldShape> {
     let start = *samples.first()?;
     let handle = samples.last()?.pos;
-    let (tip_index, tip) = samples.iter().enumerate().max_by(|(_, a), (_, b)| {
-        (a.pos - start.pos).norm_squared().total_cmp(&(b.pos - start.pos).norm_squared())
-    })?;
-    let shaft = tip.pos - start.pos;
-    let length = shaft.norm();
-    if tip_index < 1 || samples.len().saturating_sub(tip_index) < 3 || length * zoom < 36.0 {
+    // A retraced head can overshoot the first tip. Use the first arrival
+    // near the farthest point so both wings remain in the head samples.
+    let far = samples
+        .iter()
+        .map(|p| (p.pos - start.pos).norm())
+        .fold(0.0, f64::max);
+    if far * zoom < 36.0 {
         return None;
     }
+    let tip_index = samples
+        .iter()
+        .position(|p| (p.pos - start.pos).norm() >= far * 0.97)?;
+    let tip = samples[tip_index].pos;
+    let shaft = tip - start.pos;
+    let length = shaft.norm();
     let forward = shaft / length;
     let side = na::vector![-forward.y, forward.x];
-    if samples[..tip_index].iter().any(|point| {
-        ((point.pos - start.pos).dot(&side)).abs() > length * 0.08
-    }) {
+    if samples[..tip_index]
+        .iter()
+        .any(|p| (p.pos - start.pos).dot(&side).abs() > length * 0.1)
+    {
         return None;
     }
-    let end = handle - tip.pos;
-    let back = -end.dot(&forward);
-    let lateral = end.dot(&side);
-    if !(length * 0.10..=length * 0.45).contains(&back) || lateral.abs() < back * 0.20 {
-        return None;
-    }
-    let mut opposite_arm = false;
-    for point in &samples[tip_index + 1..] {
-        let offset = point.pos - tip.pos;
+    let mut wings = [0.0_f64; 2];
+    for p in &samples[tip_index + 1..] {
+        let offset = p.pos - tip;
         let depth = -offset.dot(&forward);
-        let span = offset.dot(&side);
-        if depth > length * 0.5 || span.abs() > length * 0.35 {
+        let lateral = offset.dot(&side);
+        if depth > length * 0.55 || lateral.abs() > length * 0.4 {
             return None;
         }
-        if depth >= back * 0.45 && span * lateral < -back * back * 0.1 {
-            opposite_arm = true;
+        if depth >= (length * 0.045).max(4.0 / zoom)
+            && lateral.abs() >= (depth * 0.18).max(2.5 / zoom)
+        {
+            let wing = &mut wings[usize::from(lateral > 0.0)];
+            *wing = wing.max(depth);
         }
     }
-    opposite_arm.then_some(HeldShape::Arrow { start, tip: tip.pos, handle, head_ratio: back / length })
+    let longest = wings[0].max(wings[1]);
+    if longest == 0.0 || wings[0].min(wings[1]) < longest * 0.3 {
+        return None;
+    }
+    Some(HeldShape::Arrow {
+        start,
+        tip,
+        handle,
+        head_ratio: ((wings[0] + wings[1]) * 0.5 / length).clamp(0.07, 0.4),
+    })
+}
+
+// Match all four sides and corners even when the closing stroke stops
+// short. Keep the entire drawn extent, including the bottom edge.
+fn fit_box(
+    samples: &[Element],
+    min: na::Vector2<f64>,
+    max: na::Vector2<f64>,
+) -> Option<Vec<na::Vector2<f64>>> {
+    let size = max - min;
+    let corners = [
+        min,
+        na::vector![max.x, min.y],
+        max,
+        na::vector![min.x, max.y],
+    ];
+    let mut hits = [false; 4];
+    for s in samples {
+        let p = (s.pos - min).component_div(&size);
+        let dx = p.x.min(1.0 - p.x);
+        let dy = p.y.min(1.0 - p.y);
+        if dx.min(dy) > 0.15 {
+            return None;
+        }
+        if dx + dy <= 0.19 {
+            hits[usize::from(p.x > 0.5) + 2 * usize::from(p.y > 0.5)] = true;
+        }
+    }
+    hits.iter().all(|hit| *hit).then(|| corners.to_vec())
 }
 
 fn fit_closed_polygon(samples: &[Element], tolerance: f64) -> Option<Vec<na::Vector2<f64>>> {
@@ -782,6 +837,43 @@ mod tests {
         assert!(matches!(HeldShape::fit(&line, 1.0), Some(HeldShape::Line { .. })));
         assert!(matches!(HeldShape::fit(&circle, 1.0), Some(HeldShape::Ellipse { .. })));
         assert!(HeldShape::fit(&zigzag, 1.0).is_none());
+    }
+
+    #[test]
+    fn recovers_short_closure_and_retraced_arrowheads() {
+        let fit = |pts: &[(f64, f64)]| {
+            HeldShape::fit(
+                &pts.iter()
+                    .map(|&(x, y)| Element::new(na::vector![x, y], 0.5))
+                    .collect::<Vec<_>>(),
+                1.,
+            )
+        };
+        let Some(HeldShape::Polygon { vertices, .. }) = fit(&[
+            (0., 0.),
+            (150., 3.),
+            (147., 64.),
+            (80., 68.),
+            (1., 62.),
+            (3., 25.),
+        ]) else {
+            panic!("expected a box")
+        };
+        assert_eq!(vertices.len(), 4);
+        assert_eq!(vertices[2].y, 68.);
+        assert_eq!(vertices[3].y, 68.);
+        assert!(matches!(
+            fit(&[
+                (0., 0.),
+                (100., 1.),
+                (200., 0.),
+                (185., -7.),
+                (204., 0.),
+                (184., 8.),
+                (201., 0.)
+            ]),
+            Some(HeldShape::Arrow { .. })
+        ));
     }
 
     #[test]

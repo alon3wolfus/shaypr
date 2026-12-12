@@ -11,7 +11,7 @@ use gtk4::{Builder, Button, FileDialog, FileFilter, Label, ToggleButton, gio, gl
 use gtk4::{graphene, gsk};
 use hayro::hayro_syntax;
 use num_traits::ToPrimitive;
-use rnote_engine::engine::import::{PdfImportPageSpacing, PdfImportPagesType};
+use rnote_engine::engine::import::{PdfImportPageSpacing, PdfImportPagesType, PdfImportPrefs};
 use std::sync::Arc;
 use tracing::{debug, error};
 
@@ -286,16 +286,20 @@ pub(crate) async fn dialog_import_pdf_w_prefs(
     match pdf_import_prefs.pages_type {
         PdfImportPagesType::Bitmap => {
             pdf_import_as_bitmap_toggle.set_active(true);
-            pdf_import_bitmap_scalefactor_row.set_sensitive(true);
         }
         PdfImportPagesType::Vector => {
             pdf_import_as_vector_toggle.set_active(true);
-            pdf_import_bitmap_scalefactor_row.set_sensitive(false);
         }
     }
     pdf_import_page_spacing_row.set_selected(pdf_import_prefs.page_spacing.to_u32().unwrap());
     pdf_import_bitmap_scalefactor_row.set_value(pdf_import_prefs.bitmap_scalefactor);
-    pdf_import_adjust_document_row.set_active(pdf_import_prefs.adjust_document);
+    // A standalone PDF should initially have one sheet per source page. Do
+    // not carry that default into a notebook the user has already created.
+    let fresh_canvas = canvas.empty()
+        && !canvas.unsaved_changes()
+        && canvas.output_file().is_none()
+        && target_pos.is_none();
+    pdf_import_adjust_document_row.set_active(fresh_canvas || pdf_import_prefs.adjust_document);
 
     pdf_page_start_row
         .bind_property("value", &pdf_page_end_row.adjustment(), "lower")
@@ -306,104 +310,17 @@ pub(crate) async fn dialog_import_pdf_w_prefs(
         .sync_create()
         .build();
 
-    // Update preferences
-    pdf_import_as_vector_toggle.connect_toggled(clone!(
-        #[weak]
-        pdf_import_bitmap_scalefactor_row,
-        #[weak]
-        appwindow,
-        move |toggle| {
-            if !toggle.is_active() {
-                return;
-            }
-            appwindow
-                .engine_config()
-                .write()
-                .import_prefs
-                .pdf_import_prefs
-                .pages_type = PdfImportPagesType::Vector;
-            pdf_import_bitmap_scalefactor_row.set_sensitive(false);
-        }
-    ));
-
-    pdf_import_as_bitmap_toggle.connect_toggled(clone!(
-        #[weak]
-        pdf_import_bitmap_scalefactor_row,
-        #[weak]
-        appwindow,
-        move |toggle| {
-            if !toggle.is_active() {
-                return;
-            }
-            appwindow
-                .engine_config()
-                .write()
-                .import_prefs
-                .pdf_import_prefs
-                .pages_type = PdfImportPagesType::Bitmap;
-            pdf_import_bitmap_scalefactor_row.set_sensitive(true);
-        }
-    ));
-
-    pdf_import_bitmap_scalefactor_row.connect_value_notify(clone!(
-        #[weak]
-        appwindow,
-        move |row| {
-            appwindow
-                .engine_config()
-                .write()
-                .import_prefs
-                .pdf_import_prefs
-                .bitmap_scalefactor = row.value();
-        }
-    ));
-
-    pdf_import_page_spacing_row.connect_selected_notify(clone!(
-        #[weak]
-        appwindow,
-        move |row| {
-            let page_spacing = PdfImportPageSpacing::try_from(row.selected()).unwrap();
-            appwindow
-                .engine_config()
-                .write()
-                .import_prefs
-                .pdf_import_prefs
-                .page_spacing = page_spacing;
-        }
-    ));
-
-    pdf_import_width_row.connect_value_notify(clone!(
-        #[weak]
-        appwindow,
-        move |row| {
-            appwindow
-                .engine_config()
-                .write()
-                .import_prefs
-                .pdf_import_prefs
-                .page_width_perc = row.value();
-        }
-    ));
-
-    pdf_import_adjust_document_row.connect_active_notify(clone!(
-        #[weak]
-        appwindow,
-        move |row| {
-            appwindow
-                .engine_config()
-                .write()
-                .import_prefs
-                .pdf_import_prefs
-                .adjust_document = row.is_active();
-        }
-    ));
+    pdf_import_as_bitmap_toggle
+        .bind_property("active", &pdf_import_bitmap_scalefactor_row, "sensitive")
+        .sync_create()
+        .build();
 
     let pdf_data = Arc::new(input_file.load_bytes_future().await?.0.to_vec());
     let pdf = if let Some(password) = password.as_ref() {
-        hayro_syntax::Pdf::new_with_password(pdf_data, password)
+        hayro_syntax::Pdf::new_with_password(pdf_data.clone(), password)
             .map_err(|err| anyhow!("Creating Pdf instance failed, Err: {err:?}"))?
     } else {
-        hayro_syntax::Pdf::new(pdf_data)
+        hayro_syntax::Pdf::new(pdf_data.clone())
             .map_err(|err| anyhow!("Creating Pdf instance failed, Err: {err:?}"))?
     };
     let pdf_metadata = pdf.metadata();
@@ -431,7 +348,10 @@ pub(crate) async fn dialog_import_pdf_w_prefs(
         .unwrap_or_else(|| gettext("- no modification date -"));
     let n_pages = pdf.pages().len();
 
-    // pdf info
+    drop(pdf);
+    let file_name = glib::markup_escape_text(&file_name);
+    let title = glib::markup_escape_text(&title);
+    let author = glib::markup_escape_text(&author);
     pdf_info_label.set_label(
             &format!("<b>{}  </b>{file_name}\n<b>{}  </b>{title}\n<b>{}  </b>{author}\n<b>{}  </b>{mod_date}\n<b>{}  </b>{n_pages}\n",
                 &gettext("File name:"),
@@ -489,70 +409,45 @@ pub(crate) async fn dialog_import_pdf_w_prefs(
             if !dialog_closed {
                 dialog.close();
             }
-            if confirm {
-                let (tx_import, mut rx_import) =
-                    futures::channel::mpsc::unbounded::<anyhow::Result<bool>>();
-
-                glib::spawn_future_local(clone!(
-                    #[weak]
-                    pdf_page_start_row,
-                    #[weak]
-                    pdf_page_end_row,
-                    #[weak]
-                    input_file,
-                    #[weak]
-                    appwindow,
-                    #[weak]
-                    canvas,
-                    async move {
-                        let page_range = (pdf_page_start_row.value() as usize).saturating_sub(1)
-                            ..pdf_page_end_row.value() as usize;
-                        let (bytes, _) = match input_file.load_bytes_future().await {
-                            Ok(res) => res,
-                            Err(err) => {
-                                if let Err(e) = tx_import.unbounded_send(Err(err.into())) {
-                                    error!(
-                                        "Failed to load file, but failed to send signal through channel. Err: {e:?}"
-                                    );
-                                }
-                                return;
-                            }
-                        };
-
-                        if let Err(e) = canvas
-                            .load_in_pdf_bytes(
-                                &appwindow,
-                                bytes.to_vec(),
-                                target_pos,
-                                Some(page_range),
-                                password,
-                            )
-                            .await
-                            && let Err(e) = tx_import.unbounded_send(Err(e))
-                        {
-                            error!(
-                                "Failed to load PDF, but failed to send signal through channel. Err: {e:?}"
-                            );
-                            return;
-                        };
-
-                        if let Err(e) = tx_import.unbounded_send(Ok(true)) {
-                            error!(
-                                "PDF file imported, but failed to send signal through channel. Err: {e:?}"
-                            );
-                        }
-                    }
-                ));
-
-                match rx_import.next().await {
-                    Some(res) => res,
-                    None => Err(anyhow::anyhow!(
-                        "Channel closed before receiving a response from loader thread."
-                    )),
-                }
-            } else {
-                Ok(false)
+            if !confirm {
+                return Ok(false);
             }
+
+            let prefs = PdfImportPrefs {
+                pages_type: if pdf_import_as_bitmap_toggle.is_active() {
+                    PdfImportPagesType::Bitmap
+                } else {
+                    PdfImportPagesType::Vector
+                },
+                page_spacing: PdfImportPageSpacing::try_from(
+                    pdf_import_page_spacing_row.selected(),
+                )?,
+                page_width_perc: pdf_import_width_row.value(),
+                bitmap_scalefactor: pdf_import_bitmap_scalefactor_row.value(),
+                adjust_document: pdf_import_adjust_document_row.is_active(),
+            };
+            let page_range = (pdf_page_start_row.value() as usize).saturating_sub(1)
+                ..pdf_page_end_row.value() as usize;
+            canvas
+                .load_in_pdf_bytes(
+                    prefs,
+                    Arc::unwrap_or_clone(pdf_data),
+                    target_pos,
+                    Some(page_range),
+                    password,
+                )
+                .await?;
+
+            let mut saved = prefs;
+            if fresh_canvas {
+                saved.adjust_document = pdf_import_prefs.adjust_document;
+            }
+            appwindow
+                .engine_config()
+                .write()
+                .import_prefs
+                .pdf_import_prefs = saved;
+            Ok(true)
         }
         None => Err(anyhow::anyhow!(
             "Channel closed before receiving a response from dialog."

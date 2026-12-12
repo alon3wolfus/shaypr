@@ -38,13 +38,13 @@ impl RnAppWindow {
         prompt.set_xalign(0.0);
         prompt.set_wrap(true);
         content.append(&prompt);
-        let choices = gtk4::FlowBox::builder()
-            .selection_mode(gtk4::SelectionMode::None)
-            .homogeneous(true)
-            .min_children_per_line(2)
-            .max_children_per_line(2)
-            .row_spacing(8)
-            .column_spacing(8)
+        // Let the radio buttons receive keyboard focus directly. FlowBox
+        // children otherwise take the arrow keys without selecting a layout.
+        let choices = gtk4::Grid::builder()
+            .column_homogeneous(true)
+            .row_homogeneous(true)
+            .row_spacing(14)
+            .column_spacing(14)
             .build();
         let mut buttons = Vec::new();
         for (layout, title, description) in [
@@ -86,6 +86,7 @@ impl RnAppWindow {
             card.append(&illustration);
             let title_label = gtk4::Label::new(Some(&title));
             title_label.set_xalign(0.0);
+            title_label.set_wrap(true);
             title_label.add_css_class("heading");
             card.append(&title_label);
             let detail = gtk4::Label::new(Some(&description));
@@ -106,7 +107,8 @@ impl RnAppWindow {
             } else {
                 button.set_active(true);
             }
-            choices.append(&button);
+            let index = buttons.len() as i32;
+            choices.attach(&button, index % 2, index / 2, 1, 1);
             buttons.push((layout, button));
         }
         content.append(&choices);
@@ -123,6 +125,24 @@ impl RnAppWindow {
         buttons_row.append(&cancel);
         let create = gtk4::Button::with_label(&gettext("Create Notebook"));
         create.add_css_class("suggested-action");
+        dialog.set_focus(Some(&buttons[0].1));
+        let keys = gtk4::EventControllerKey::new();
+        keys.set_propagation_phase(gtk4::PropagationPhase::Capture);
+        keys.connect_key_pressed(clone!(
+            #[weak]
+            create,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, _| {
+                if matches!(key, gtk4::gdk::Key::Return | gtk4::gdk::Key::KP_Enter) {
+                    create.emit_clicked();
+                    glib::Propagation::Stop
+                } else {
+                    glib::Propagation::Proceed
+                }
+            }
+        ));
+        choices.add_controller(keys);
         create.connect_clicked(clone!(
             #[weak(rename_to = window)] self,
             #[weak] dialog,

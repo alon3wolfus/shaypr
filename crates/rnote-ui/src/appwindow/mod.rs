@@ -376,6 +376,9 @@ impl RnAppWindow {
         if widget_flags.view_modified {
             canvas.queue_allocate();
         }
+        if widget_flags.store_modified || widget_flags.view_modified || widget_flags.zoomed {
+            self.queue_page_list_update(canvas, widget_flags.store_modified);
+        }
         if widget_flags.zoomed_temporarily {
             let total_zoom = canvas.engine_ref().camera.total_zoom();
 
@@ -676,7 +679,16 @@ impl RnAppWindow {
             let (bytes, _) = file.load_bytes_future().await?;
             let wrapper = self.new_canvas_wrapper();
             let canvas = wrapper.canvas();
-            canvas.load_in_pdf_bytes(self, bytes.to_vec(), Some(na::vector![0.0, 0.0]), Some(page..page + 1), None).await?;
+            let prefs = self.engine_config().read().import_prefs.pdf_import_prefs;
+            canvas
+                .load_in_pdf_bytes(
+                    prefs,
+                    bytes.to_vec(),
+                    Some(na::vector![0.0, 0.0]),
+                    Some(page..page + 1),
+                    None,
+                )
+                .await?;
             self.append_wrapper_new_tab(&wrapper);
             Ok::<_, anyhow::Error>(())
         }.await;
@@ -813,6 +825,9 @@ impl RnAppWindow {
             }
         };
 
+        if file_imported {
+            self.refresh_page_rail();
+        }
         Ok(file_imported)
     }
 
@@ -1056,7 +1071,7 @@ impl RnAppWindow {
         self.main_header().set_advanced_toolbar_label(advanced);
         picker.set_advanced_tools_visible(advanced);
         let size_rail = overlays.sidebar_scroller();
-        size_rail.set_min_content_height(if advanced { 240 } else { -1 });
+        size_rail.set_min_content_height(if advanced { 120 } else { -1 });
         size_rail.set_vexpand(advanced);
         if advanced {
             self.remove_css_class("compact-writing-tools");

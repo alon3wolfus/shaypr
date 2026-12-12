@@ -21,7 +21,7 @@ pub use strokecontent::StrokeContent;
 
 // Imports
 use crate::Image;
-use crate::document::Layout;
+use crate::document::{Format, Layout};
 use crate::pens::PenMode;
 use crate::pens::{Pen, PenStyle};
 use crate::store::StrokeKey;
@@ -35,11 +35,11 @@ use futures::channel::mpsc::UnboundedReceiver;
 use futures::channel::{mpsc, oneshot};
 use p2d::bounding_volume::{Aabb, BoundingVolume};
 use rnote_compose::eventresult::EventPropagation;
-use rnote_compose::ext::AabbExt;
 use rnote_compose::penevent::{PenEvent, ShortcutKey};
 use rnote_compose::{Color, SplitOrder};
 use serde::{Deserialize, Serialize};
 use snapshot::Snapshotable;
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use std::time::Instant;
@@ -261,7 +261,8 @@ impl Engine {
         widget_flags |= self
             .penholder
             .reinstall_pen_current_style(&mut engine_view_mut!(self));
-        widget_flags |= self.doc_resize_to_fit_content();
+        // Attaching a loaded notebook to a window must retain its blank sheets.
+        widget_flags |= self.doc_resize_autoexpand();
         widget_flags.redraw = true;
         widget_flags.refresh_ui = true;
         widget_flags
@@ -541,36 +542,54 @@ impl Engine {
         widget_flags
     }
 
-    /// Generate bounds for each page on the document which contains content.
+    /// Include both occupied sheets and pages explicitly added to a growing canvas.
     pub fn pages_bounds_w_content(&self, split_order: SplitOrder) -> Vec<Aabb> {
-        let doc_bounds = self.document.bounds();
-        let keys = self.store.stroke_keys_as_rendered();
-
-        let strokes_bounds = self.store.strokes_bounds(&keys);
-
-        let pages_bounds = doc_bounds
-            .split_extended_origin_aligned(self.document.config.format.size(), split_order)
-            .into_iter()
-            .filter(|page_bounds| {
-                // Filter the pages out that don't intersect with any stroke
-                strokes_bounds.iter().any(|stroke_bounds| {
-                    stroke_bounds.intersects_w_tolerance(
-                        page_bounds,
-                        Self::STROKE_BOUNDS_INTERSECTION_TOLERANCE,
-                    )
-                })
-            })
-            .collect::<Vec<Aabb>>();
-
-        if pages_bounds.is_empty() {
-            // If no page has content, return the origin page
-            vec![Aabb::new(
-                na::point![0.0, 0.0],
-                self.document.config.format.size().into(),
-            )]
-        } else {
-            pages_bounds
+        let size = self.document.config.format.size();
+        let doc = self.document.bounds();
+        let tolerance = Self::STROKE_BOUNDS_INTERSECTION_TOLERANCE;
+        // Index only the cells actually touched by content. A pan across a sparse
+        // infinite canvas must not cause a scan of the whole intervening grid.
+        let ordered = |x, y| match split_order {
+            SplitOrder::RowMajor => (y, x),
+            SplitOrder::ColumnMajor => (x, y),
+        };
+        let mut cells = BTreeSet::new();
+        for &row in &self.document.added_page_rows {
+            cells.insert(ordered(0, row as i64));
         }
+        let keys = self.store.stroke_keys_unordered();
+        if size.x > 0.0 && size.y > 0.0 {
+            for stroke in self.store.strokes_bounds(&keys) {
+                let Some(bounds) = stroke.intersection(&doc) else {
+                    continue;
+                };
+                if bounds.extents().min() <= tolerance {
+                    continue;
+                }
+                // Ignore fractional spill from images scaled to a page boundary.
+                let range = |axis: usize| {
+                    let start = ((bounds.mins[axis] + tolerance) / size[axis]).floor() as i64;
+                    let end = ((bounds.maxs[axis] - tolerance) / size[axis]).ceil() as i64;
+                    start..end
+                };
+                for row in range(1) {
+                    for column in range(0) {
+                        cells.insert(ordered(column, row));
+                    }
+                }
+            }
+        }
+        if cells.is_empty() {
+            cells.insert((0, 0));
+        }
+        cells
+            .into_iter()
+            .map(|(outer, inner)| {
+                let (column, row) = ordered(outer, inner);
+                let origin = na::point![column as f64 * size.x, row as f64 * size.y];
+                Aabb::new(origin, origin + size)
+            })
+            .collect()
     }
 
     /// Generates bounds which contain all pages on the doc with content, extended to fit the current format.
@@ -607,10 +626,35 @@ impl Engine {
     ///
     /// Background rendering then needs to be updated.
     pub fn doc_resize_to_fit_content(&mut self) -> WidgetFlags {
-        let widget_flags = self
-            .document
-            .resize_to_fit_content(&self.store, &self.camera);
+        self.document.pages_before_reformat = None;
+        self.resize_to_include_content(1)
+    }
+
+    fn resize_to_include_content(&mut self, minimum_pages: usize) -> WidgetFlags {
+        let widget_flags =
+            self.document
+                .resize_to_fit_content(&self.store, &self.camera, minimum_pages);
         widget_flags | self.update_rendering_current_viewport()
+    }
+
+    /// Keep blank sheets when changing paper size, even if there is no ink on them.
+    pub fn set_doc_format(&mut self, format: Format) -> WidgetFlags {
+        let minimum_pages = self
+            .document
+            .pages_before_reformat
+            .or_else(|| self.document.fixed_page_count())
+            .unwrap_or(1);
+        self.document.config.format = format;
+        let mut flags = self.resize_to_include_content(minimum_pages);
+        self.document.pages_before_reformat = self
+            .document
+            .fixed_page_count()
+            .is_some_and(|count| count > minimum_pages)
+            .then_some(minimum_pages);
+        flags |= self.background_rendering_regenerate();
+        flags.store_modified = true;
+        flags.refresh_ui = true;
+        flags
     }
 
     pub fn return_to_origin(&mut self, parent_width: Option<f64>) -> WidgetFlags {
@@ -650,6 +694,38 @@ impl Engine {
     /// Background and content rendering then need to be updated.
     pub fn doc_expand_autoexpand(&mut self) -> WidgetFlags {
         self.document.expand_autoexpand(&self.camera, &self.store)
+    }
+
+    /// Append a sheet below existing pages without changing the layout or moving ink.
+    pub fn append_notebook_page(&mut self) -> (na::Vector2<f64>, WidgetFlags) {
+        let size = self.document.config.format.size();
+        if let Some(count) = self.document.fixed_page_count() {
+            let origin = na::vector![self.document.x, self.document.y + count as f64 * size.y];
+            return (origin, self.doc_add_page_fixed_size());
+        }
+
+        let pages = self.pages_bounds_w_content(SplitOrder::RowMajor);
+        let row = pages
+            .iter()
+            .map(|page| (page.maxs.y / size.y).round() as usize)
+            .max()
+            .unwrap_or(1);
+        // Retain the initial empty sheet once another sheet exists.
+        if pages
+            .iter()
+            .any(|page| page.mins.coords.norm() < Self::STROKE_BOUNDS_INTERSECTION_TOLERANCE)
+        {
+            self.document.added_page_rows.insert(0);
+        }
+        self.document.added_page_rows.insert(row);
+        let origin = na::vector![0.0, row as f64 * size.y];
+        self.document.height = self
+            .document
+            .height
+            .max(origin.y + size.y - self.document.y);
+        let mut flags = self.update_rendering_current_viewport();
+        flags.resize = true;
+        (origin, flags)
     }
 
     /// Add a page to the document when in fixed size layout.
@@ -738,12 +814,22 @@ impl Engine {
     }
 
     pub fn set_doc_layout(&mut self, layout: Layout) -> WidgetFlags {
-        if self.document.config.layout != layout {
-            self.document.config.layout = layout;
-            self.doc_resize_to_fit_content()
-        } else {
-            self.doc_resize_autoexpand()
+        if self.document.config.layout == layout {
+            return self.doc_resize_autoexpand();
         }
+        if let Some(count) = self.document.fixed_page_count().filter(|&count| count > 1) {
+            self.document.added_page_rows.extend(0..count);
+        }
+        self.document.pages_before_reformat = None;
+        self.document.config.layout = layout;
+        let mut minimum_pages = 1;
+        if layout == Layout::FixedSize {
+            if let Some(row) = self.document.added_page_rows.last() {
+                minimum_pages = row.saturating_add(1);
+            }
+            self.document.added_page_rows.clear();
+        }
+        self.resize_to_include_content(minimum_pages)
     }
 
     pub fn restack_selection(&mut self, front: bool) -> WidgetFlags {

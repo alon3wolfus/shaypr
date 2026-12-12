@@ -222,7 +222,7 @@ mod imp {
                         } else {
                             PatternStyle::None
                         };
-                        let mut flags = engine.update_background_rendering_current_viewport();
+                        let mut flags = engine.background_rendering_regenerate();
                         flags.store_modified = true;
                         drop(engine);
                         appwindow.handle_widget_flags(flags, &canvas);
@@ -266,20 +266,16 @@ mod imp {
                     let Some(canvas) = appwindow.active_tab_canvas() else {
                         return;
                     };
-                    let mut engine = canvas.engine_mut();
-                    let format = &mut engine.document.config.format;
+                    let mut format = canvas.engine_ref().document.config.format;
                     let (width, height) = (format.width(), format.height());
                     if width == height {
                         return;
                     }
                     format.set_width(height);
                     format.set_height(width);
-                    let mut flags = engine.doc_resize_to_fit_content();
-                    flags.store_modified = true;
-                    flags.redraw = true;
-                    drop(engine);
+                    let flags = canvas.engine_mut().set_doc_format(format);
                     appwindow.handle_widget_flags(flags, &canvas);
-                    appwindow.refresh_ui();
+                    appwindow.refresh_page_rail();
                 }
             ));
             appwindow.add_action(&rotate_page);

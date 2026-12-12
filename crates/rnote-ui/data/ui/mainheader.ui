@@ -109,7 +109,7 @@
           </object>
         </child>
         <child type="end">
-          <object class="GtkButton">
+          <object class="GtkButton" id="settings_button">
             <property name="icon-name">settings-symbolic</property>
             <property name="tooltip-text">Settings</property>
             <property name="action-name">win.open-settings</property>

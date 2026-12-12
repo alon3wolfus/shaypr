@@ -51,6 +51,7 @@ pub(crate) enum Command {
     },
     /// Exports the Rnote file(s) and saves it/them in the desired format.{n}
     /// See sub-commands for usage.
+    #[command(subcommand_precedence_over_arg = true)]
     Export {
         #[command(subcommand)]
         export_command: ExportCommand,
@@ -74,15 +75,14 @@ pub(crate) enum Command {
         #[arg(long, action = clap::ArgAction::SetTrue, global = true)]
         open: bool,
     },
-    /// Generate a thumbail from a given rnote file.
+    /// Generate a thumbnail from a notebook.
     Thumbnail {
         /// The rnote file for which a thumbnail will be created.
         rnote_file: PathBuf,
-        /// Size of the thumbnail in pixel.
+        /// Size of the thumbnail in pixels.
         #[arg(short, long, default_value_t = 256)]
         size: u32,
-        /// The time how long thumbnail generation is allowed to take in [sec].
-        /// Set to 0 for unlimited timeout. If not set, defaults to : 5 secs
+        /// Stop rendering after this many seconds. Defaults to 5. Use 0 for no time limit.
         #[arg(short, long)]
         timeout: Option<u64>,
         /// Output path for the thumbnail.
@@ -120,7 +120,7 @@ pub(crate) enum ExportCommand {
     /// When using "--output-file", only a single input file can be specified.{n}
     /// The export format will be recognized from the file extension of the output file.{n}
     /// When using "--output-format", the file name and path of the rnote file is used with the extension changed.{n}
-    /// "--output-file and "--output-format" are mutually exclusive and specifying one of them is required.
+    /// Specify either "--output-file" or "--output-format".
     Doc {
         #[command(flatten)]
         file_args: FileArgs<DocExportFormat>,
@@ -130,7 +130,7 @@ pub(crate) enum ExportCommand {
         page_order: SplitOrder,
     },
     /// Export each page of the document(s) individually.{n}
-    /// Both "--output-dir" and "--output-format" need to be set.
+    /// Specify both "--output-dir" and "--export-format".
     DocPages {
         /// The directory the pages get exported to.
         #[arg(short = 'o', long)]
@@ -156,7 +156,8 @@ pub(crate) enum ExportCommand {
     /// When using "--output-file", only a single input file can be specified.{n}
     /// The export format is then recognized from the file extension of the output file.{n}
     /// When using "--output-format", the file name and path of the rnote file is used with the extension changed.{n}
-    /// "--output-file and "--output-format" are mutually exclusive and specifying one of them is required.
+    /// Specify either "--output-file" or "--output-format".
+    #[command(subcommand_precedence_over_arg = true)]
     Selection {
         #[command(flatten)]
         file_args: FileArgs<SelectionExportFormat>,
@@ -192,7 +193,7 @@ pub(crate) enum SelectionCommand {
         y: f64,
         /// Width of the rectangle.
         width: f64,
-        /// Weight of the rectangle.
+        /// Height of the rectangle.
         height: f64,
     },
 }
@@ -341,4 +342,41 @@ pub(crate) fn open_file_default_app(file_path: impl AsRef<Path>) -> anyhow::Resu
         )
     })?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selection_commands_after_input_are_not_file_names() {
+        for selection in [["all"].as_slice(), &["rect", "0", "0", "150", "200"]] {
+            let args = [
+                "shaypr-cli",
+                "export",
+                "selection",
+                "-o",
+                "ink.svg",
+                "test.rnote",
+            ];
+            let Command::Export {
+                rnote_files,
+                export_command:
+                    ExportCommand::Selection {
+                        selection: parsed, ..
+                    },
+                ..
+            } = Cli::try_parse_from(args.iter().chain(selection))
+                .unwrap()
+                .command
+            else {
+                panic!("expected a selection export");
+            };
+            assert_eq!(rnote_files, [PathBuf::from("test.rnote")]);
+            assert_eq!(
+                matches!(parsed, SelectionCommand::All),
+                selection[0] == "all"
+            );
+        }
+    }
 }

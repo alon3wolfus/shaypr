@@ -11,6 +11,8 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
     };
     let stack = gtk4::Stack::builder()
         .transition_type(gtk4::StackTransitionType::Crossfade)
+        .hhomogeneous(false)
+        .vhomogeneous(false)
         .build();
     AdwApplicationWindowExt::set_content(window, None::<&gtk4::Widget>);
     stack.add_named(&editor, Some("editor"));
@@ -30,6 +32,7 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
     body.set_vexpand(true);
     let controls = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
     let heading = gtk4::Label::new(Some(&gettext("Notebooks")));
+    heading.set_ellipsize(gtk4::pango::EllipsizeMode::End);
     heading.add_css_class("shaypr-library-heading");
     heading.set_xalign(0.0);
     heading.set_hexpand(true);
@@ -84,7 +87,7 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
         "Use #tag, text:word, is:pinned, is:recent, on:YYYY-MM-DD, after:YYYY-MM-DD, before:YYYY-MM-DD, has:photo, has:vector, has:pdf, has:audio, or has:web",
     )));
     if let Some(settings) = window.app().app_settings() {
-        install_saved_searches(&body, &search, &settings);
+        install_saved_searches(&body, &search, &settings, &window.split_view());
     }
     let folder_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let up = gtk4::Button::with_label(&gettext("Up One Folder"));
@@ -111,6 +114,7 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
     folder_bar.append(&folder_menu);
     body.append(&folder_bar);
     let status = gtk4::Label::new(None);
+    status.set_wrap(true);
     status.set_xalign(0.0);
     status.add_css_class("dim-label");
     body.append(&status);
@@ -145,7 +149,17 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
         navigation.append(&button);
     }
     let navigation_spacer = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-    navigation_spacer.set_vexpand(true);
+    window
+        .split_view()
+        .bind_property("collapsed", &navigation_spacer, "hexpand")
+        .sync_create()
+        .build();
+    window
+        .split_view()
+        .bind_property("collapsed", &navigation_spacer, "vexpand")
+        .invert_boolean()
+        .sync_create()
+        .build();
     navigation.append(&navigation_spacer);
     let settings_button = gtk4::Button::with_label(&gettext("Settings"));
     settings_button.set_action_name(Some("win.open-settings"));
@@ -154,6 +168,32 @@ pub(super) fn install(window: &RnAppWindow, open_editor: bool) {
     library_split.append(&navigation);
     body.set_hexpand(true);
     library_split.append(&body);
+    // Share the editor's narrow breakpoint. Keep the library actions available
+    // above the cards without reserving a column in a small window.
+    let split = window.split_view();
+    split
+        .bind_property("collapsed", &body, "spacing")
+        .transform_to(|_, compact: bool| Some(if compact { 8_i32 } else { 18 }))
+        .sync_create()
+        .build();
+    for (widget, compact, wide) in [
+        (
+            &library_split,
+            gtk4::Orientation::Vertical,
+            gtk4::Orientation::Horizontal,
+        ),
+        (
+            &navigation,
+            gtk4::Orientation::Horizontal,
+            gtk4::Orientation::Vertical,
+        ),
+    ] {
+        split
+            .bind_property("collapsed", widget, "orientation")
+            .transform_to(move |_, collapsed: bool| Some(if collapsed { compact } else { wide }))
+            .sync_create()
+            .build();
+    }
     home.append(&library_split);
     stack.add_named(&home, Some("library"));
     AdwApplicationWindowExt::set_content(window, Some(&stack));
@@ -722,18 +762,22 @@ fn notebook_links_button(
                     .build()));
                 open.set_hexpand(true);
                 open.set_tooltip_text(Some(link));
+                let player = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
                 open.connect_clicked(clone!(
-                    #[weak] window, #[weak] stack, #[weak] popover, #[strong] name,
+                    #[weak] window, #[weak] stack, #[weak] popover, #[strong] player,
                     move |_| {
                         let target = target.clone();
+                        if audio {
+                            play_recording(&window, &target, &player);
+                            return;
+                        }
                         popover.popdown();
                         if native_note {
                             stack.set_visible_child_name("editor");
                             glib::spawn_future_local(async move {
                                 window.open_file_w_dialogs(target, None, true).await;
                             });
-                        } else if audio {
-                            play_recording(&window, &target, &name);
+
                         } else if website.is_some() {
                             glib::spawn_future_local(async move {
                                 if let Err(error) = gtk4::UriLauncher::new(&target.uri()).launch_future(Some(&window)).await {
@@ -778,8 +822,7 @@ fn notebook_links_button(
                                     }
                                     window.overlays().dispatch_toast_error(&gettext("Could not insert the attachment preview."));
                                 } else {
-                                    let origin = canvas.engine_ref().camera.viewport().mins.coords
-                                        + na::vector![36.0, 36.0];
+                                    let origin = canvas.determine_stroke_import_pos(None);
                                     let mut style = rnote_engine::strokes::textstroke::TextStyle::default();
                                     style.font_size = 18.0;
                                     style.set_max_width(Some(320.0));
@@ -815,6 +858,7 @@ fn notebook_links_button(
                 ));
                 row.append(&remove);
                 rows.append(&row);
+                if audio { rows.append(&player); }
             }
             let add = gtk4::Button::with_label(&gettext("Link a Local File…"));
             add.connect_clicked(clone!(
@@ -849,7 +893,7 @@ fn notebook_links_button(
             rows.append(&add);
             let record = gtk4::Button::with_label(&gettext("Record Audio…"));
             record.set_sensitive(glib::find_program_in_path("ffmpeg").is_some());
-            record.set_tooltip_text(Some(&gettext("Save a recording from the default microphone")));
+            record.set_tooltip_text(Some(&gettext("Choose a microphone and save a recording")));
             record.connect_clicked(clone!(
                 #[weak] window, #[weak] popover, #[strong] settings, #[strong] source,
                 move |_| {
@@ -885,8 +929,59 @@ fn notebook_links_button(
     button
 }
 
+fn input_sources(list: &str) -> Vec<&str> {
+    list.lines().filter_map(|line| line.split_whitespace().nth(1))
+        .filter(|name| !name.ends_with(".monitor")).collect()
+}
+
+async fn choose_input(window: &RnAppWindow) -> Option<String> {
+    let mut inputs = vec!["default".to_string()];
+    if let Some(program) = glib::find_program_in_path("pactl")
+        && let Ok(process) = gio::Subprocess::newv(
+            &[program.as_os_str(), "list".as_ref(), "short".as_ref(), "sources".as_ref()],
+            gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE,
+        )
+        && let Ok((Some(out), _)) = process.communicate_utf8_future(None).await
+    {
+        inputs.extend(input_sources(&out).into_iter().map(str::to_owned));
+    }
+    if inputs.len() == 1 { return inputs.pop(); }
+    let mut labels = vec![gettext("System default")];
+    labels.extend(inputs[1..].iter().map(|name| name.replace(['_', '.'], " ")));
+    let picker = gtk4::DropDown::from_strings(&labels.iter().map(String::as_str).collect::<Vec<_>>());
+    picker.set_size_request(260, -1);
+    if inputs.len() == 2 { picker.set_selected(1); }
+    let dialog = adw::AlertDialog::builder()
+        .heading(gettext("Choose a microphone"))
+        .body(gettext("Check the input volume and mute switch before recording."))
+        .extra_child(&picker).build();
+    dialog.add_response("cancel", &gettext("Cancel"));
+    dialog.add_response("next", &gettext("Continue"));
+    dialog.set_response_appearance("next", adw::ResponseAppearance::Suggested);
+    if dialog.choose_future(Some(window)).await != "next" { return None; }
+    inputs.get(picker.selected() as usize).cloned()
+}
+
+fn quiet_audio(report: &str) -> bool {
+    // FFmpeg may emit a preliminary zero count before the real filter runs.
+    let empty = report.lines().rev().find_map(|line| line.split_once("n_samples: "))
+        .is_some_and(|(_, count)| count.trim() == "0");
+    empty || report.lines().rev().find_map(|line| line.split_once("max_volume: "))
+        .and_then(|(_, value)| value.split_whitespace().next()?.parse::<f32>().ok())
+        .is_some_and(|peak| peak <= -60.)
+}
+
+#[test]
+fn audio_filters_monitors_and_detects_silent_recordings() {
+    assert_eq!(input_sources("1 speakers.monitor RUNNING\n2 headset IDLE"), ["headset"]);
+    assert!(quiet_audio("[volumedetect] max_volume: -91.0 dB"));
+    assert!(quiet_audio("n_samples: 0"));
+    assert!(!quiet_audio("n_samples: 0\nn_samples: 64000\nmax_volume: -13.5 dB"));
+}
+
 async fn record_audio(window: RnAppWindow, settings: gio::Settings, source: gio::File) {
     let Some(ffmpeg) = glib::find_program_in_path("ffmpeg") else { return; };
+    let Some(input) = choose_input(&window).await else { return; };
     let picker = gtk4::FileDialog::builder()
         .title(gettext("Save Audio Recording"))
         .initial_name("Recording.wav")
@@ -910,7 +1005,9 @@ async fn record_audio(window: RnAppWindow, settings: gio::Settings, source: gio:
         OsStr::new("-f"),
         OsStr::new("pulse"),
         OsStr::new("-i"),
-        OsStr::new("default"),
+        OsStr::new(&input),
+        OsStr::new("-c:a"),
+        OsStr::new("pcm_s16le"),
         OsStr::new("-f"),
         OsStr::new("wav"),
         path.as_os_str(),
@@ -934,22 +1031,18 @@ async fn record_audio(window: RnAppWindow, settings: gio::Settings, source: gio:
     controls.set_margin_bottom(24);
     controls.set_margin_start(24);
     controls.set_margin_end(24);
-    controls.append(&gtk4::Label::new(Some(&gettext("Recording from the default microphone"))));
+    let label = gtk4::Label::new(Some(&gettext("Recording audio…")));
+    label.set_tooltip_text(Some(&input));
+    controls.append(&label);
     controls.append(&stop);
-    let dialog = gtk4::Window::builder()
+    let dialog = adw::Dialog::builder()
         .title(gettext("Audio Recording"))
-        .transient_for(&window)
-        .modal(true)
         .child(&controls)
+        .can_close(false)
         .build();
-    dialog.connect_close_request(clone!(#[weak] stop, #[upgrade_or] glib::Propagation::Stop,
-        move |_| {
-            if stop.is_sensitive() {
-                stop.emit_clicked();
-            }
-            glib::Propagation::Stop
-        }
-    ));
+    dialog.connect_close_attempt(clone!(#[weak] stop, move |_| {
+        if stop.is_sensitive() { stop.emit_clicked(); }
+    }));
     stop.connect_clicked(clone!(#[strong] process, move |stop| {
         stop.set_sensitive(false);
         if let Some(input) = process.stdin_pipe() {
@@ -960,12 +1053,28 @@ async fn record_audio(window: RnAppWindow, settings: gio::Settings, source: gio:
             });
         }
     }));
-    dialog.present();
+    dialog.present(Some(&window));
     let result = process.wait_check_future().await;
-    dialog.destroy();
+    dialog.force_close();
     if let Err(error) = result {
         tracing::warn!("Audio recording failed: {error}");
         window.overlays().dispatch_toast_error(&gettext("Could not save the recording. Check the microphone and choose a new filename."));
+        return;
+    }
+
+    // Check the finalized WAV without putting the recording in memory.
+    let check = gio::Subprocess::newv(&[
+        ffmpeg.as_os_str(), "-nostdin".as_ref(), "-hide_banner".as_ref(),
+        "-i".as_ref(), path.as_os_str(), "-af".as_ref(), "volumedetect".as_ref(),
+        "-f".as_ref(), "null".as_ref(), "-".as_ref(),
+    ], gio::SubprocessFlags::STDERR_PIPE);
+    if let Ok(check) = check
+        && let Ok((_, Some(report))) = check.communicate_utf8_future(None).await
+        && (!check.is_successful() || quiet_audio(&report))
+    {
+        window.overlays().dispatch_toast_error(&gettext(
+            "No audible input detected. Check your microphone, unmute it and retry with a new filename.",
+        ));
         return;
     }
 
@@ -982,27 +1091,24 @@ async fn record_audio(window: RnAppWindow, settings: gio::Settings, source: gio:
     }
 }
 
-fn play_recording(window: &RnAppWindow, file: &gio::File, name: &str) {
+fn play_recording(window: &RnAppWindow, file: &gio::File, player: &gtk4::Box) {
+    if let Some(controls) = player.first_child().and_downcast::<gtk4::MediaControls>()
+        && let Some(media) = controls.media_stream()
+    {
+        if media.is_playing() { media.pause(); } else { media.play(); }
+        return;
+    }
     let media = gtk4::MediaFile::for_file(file);
     let controls = gtk4::MediaControls::new(Some(&media));
-    let playback = gtk4::Window::builder()
-        .title(name)
-        .transient_for(window)
-        .default_width(340)
-        .child(&controls)
-        .build();
-    media.connect_error_notify(clone!(#[weak] playback, #[weak] window, move |media| {
+    media.connect_error_notify(clone!(#[weak] window, move |media| {
         if let Some(error) = media.error() {
             tracing::warn!("Could not play recording: {error}");
             window.overlays().dispatch_toast_error(&gettext("Could not play the audio file."));
-            playback.close();
         }
     }));
-    playback.connect_close_request(move |_| {
-        media.pause();
-        glib::Propagation::Proceed
-    });
-    playback.present();
+    player.connect_unmap(clone!(#[weak] media, move |_| media.pause()));
+    player.append(&controls);
+    media.play();
 }
 
 fn web_link_label(input: &str) -> Option<String> {
@@ -1121,7 +1227,12 @@ fn matches_search(key: &str, query: &str) -> bool {
     })
 }
 
-fn install_saved_searches(body: &gtk4::Box, search: &gtk4::SearchEntry, settings: &gio::Settings) {
+fn install_saved_searches(
+    body: &gtk4::Box,
+    search: &gtk4::SearchEntry,
+    settings: &gio::Settings,
+    split: &adw::OverlaySplitView,
+) {
     const KEY: &str = "saved-library-searches";
     let bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let queries = gtk4::StringList::new(&[]);
@@ -1132,6 +1243,27 @@ fn install_saved_searches(body: &gtk4::Box, search: &gtk4::SearchEntry, settings
     saved.update_property(&[gtk4::accessible::Property::Label(&gettext("Saved Searches"))]);
     let add = gtk4::Button::with_label(&gettext("Save Search"));
     let remove = gtk4::Button::with_label(&gettext("Remove Saved Search"));
+    for (button, icon) in [
+        (&add, "list-add-symbolic"),
+        (&remove, "list-remove-symbolic"),
+    ] {
+        let label = button.label().unwrap_or_default();
+        button.set_tooltip_text(Some(&label));
+        button.update_property(&[gtk4::accessible::Property::Label(&label)]);
+        let update = clone!(
+            #[weak]
+            button,
+            move |split: &adw::OverlaySplitView| {
+                if split.is_collapsed() {
+                    button.set_icon_name(icon);
+                } else {
+                    button.set_label(&label);
+                }
+            }
+        );
+        update(split);
+        split.connect_collapsed_notify(update);
+    }
     bar.append(&saved);
     bar.append(&add);
     bar.append(&remove);

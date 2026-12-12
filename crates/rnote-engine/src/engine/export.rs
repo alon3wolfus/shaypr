@@ -1142,6 +1142,162 @@ mod pdf_export_tests {
     use std::{sync::Arc, time::Instant};
 
     #[test]
+    fn appended_sheets_survive_native_reopen_and_window_attachment() {
+        use crate::document::Layout;
+        use crate::engine::{EngineConfigShared, EngineSnapshot};
+        for layout in [
+            Layout::FixedSize,
+            Layout::ContinuousVertical,
+            Layout::SemiInfinite,
+            Layout::Infinite,
+        ] {
+            let mut engine = Engine::default();
+            let _ = engine.set_doc_layout(layout);
+            let height = engine.document.config.format.height();
+            for page in 1..=2 {
+                let (origin, flags) = engine.append_notebook_page();
+                assert!(flags.resize);
+                assert!((origin.y - f64::from(page) * height).abs() < 0.001);
+            }
+            let snapshot = futures::executor::block_on(async {
+                let bytes = engine
+                    .save_as_rnote_bytes("pages.rnote".into())
+                    .await
+                    .unwrap()
+                    .unwrap();
+                EngineSnapshot::load_from_rnote_bytes(bytes).await.unwrap()
+            });
+            let mut reopened = Engine::default();
+            let _ = reopened.load_snapshot(snapshot);
+            let _ = reopened.install_config(&EngineConfigShared::default(), None);
+            assert_eq!(reopened.document.config.layout, layout);
+            assert_eq!(
+                reopened.extract_pages_content(SplitOrder::RowMajor).len(),
+                3,
+                "{layout:?}"
+            );
+            let bytes = futures::executor::block_on(reopened.export_doc(
+                "Blank sheets".to_string(),
+                Some(DocExportPrefs {
+                    export_format: DocExportFormat::Pdf,
+                    ..Default::default()
+                }),
+            ))
+            .unwrap()
+            .unwrap();
+            let pdf = hayro::hayro_syntax::Pdf::new(Arc::new(bytes)).unwrap();
+            assert_eq!(pdf.pages().len(), 3, "{layout:?}");
+        }
+    }
+
+    #[test]
+    fn growing_canvas_follows_ink_and_appends_below_the_lowest_row() {
+        use crate::document::Layout;
+        let mut engine = Engine::default();
+        let _ = engine.set_doc_layout(Layout::Infinite);
+        let size = engine.document.config.format.size();
+        let now = Instant::now();
+        for (column, row) in [(0, 0), (2, -1), (-2, 3)] {
+            let origin = na::vector![f64::from(column) * size.x, f64::from(row) * size.y];
+            let start = Element::new(origin + na::vector![10.0, 10.0], Element::PRESSURE_DEFAULT);
+            let end = Element::new(origin + na::vector![40.0, 40.0], Element::PRESSURE_DEFAULT);
+            let mut stroke = engine.begin_touch_brush(start, now, false).unwrap();
+            stroke.update(end, now);
+            let _ = engine.commit_touch_brush(stroke, Some(end), now);
+        }
+        let (new_page, _) = engine.append_notebook_page();
+        assert_eq!(new_page, na::vector![0.0, size.y * 4.0]);
+        let cells = |order| {
+            engine
+                .pages_bounds_w_content(order)
+                .iter()
+                .map(|bounds| {
+                    (
+                        (bounds.mins.x / size.x) as i32,
+                        (bounds.mins.y / size.y) as i32,
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            cells(SplitOrder::RowMajor),
+            [(2, -1), (0, 0), (-2, 3), (0, 4)]
+        );
+        assert_eq!(
+            cells(SplitOrder::ColumnMajor),
+            [(-2, 3), (0, 0), (0, 4), (2, -1)]
+        );
+    }
+
+    #[test]
+    fn restoring_paper_after_reopen_drops_only_temporary_overflow_sheets() {
+        use crate::document::Layout;
+        use crate::engine::EngineSnapshot;
+
+        let mut engine = Engine::default();
+        let _ = engine.set_doc_layout(Layout::FixedSize);
+        let portrait = engine.document.config.format;
+        for _ in 1..15 {
+            let _ = engine.append_notebook_page();
+        }
+        let position = na::vector![32.0, 14.0 * portrait.height() + 32.0];
+        let _ = engine.insert_text("Last sheet".into(), Some(position));
+        let mut landscape = portrait;
+        landscape.set_width(portrait.height());
+        landscape.set_height(portrait.width());
+        let _ = engine.set_doc_format(landscape);
+        let expanded_count = engine.document.fixed_page_count().unwrap();
+        assert!(expanded_count > 15);
+        let snapshot = futures::executor::block_on(async {
+            let bytes = engine
+                .save_as_rnote_bytes("rotated.rnote".into())
+                .await
+                .unwrap()
+                .unwrap();
+            EngineSnapshot::load_from_rnote_bytes(bytes).await.unwrap()
+        });
+        let mut reopened = Engine::default();
+        let _ = reopened.load_snapshot(snapshot);
+        let _ = reopened.set_doc_format(portrait);
+        assert_eq!(reopened.document.fixed_page_count(), Some(15));
+        assert_eq!(reopened.take_snapshot().typed_text(), "Last sheet");
+
+        // Manually appending a sheet after reformatting makes it an explicit page.
+        let _ = engine.append_notebook_page();
+        let _ = engine.set_doc_format(portrait);
+        assert_eq!(engine.document.fixed_page_count(), Some(expanded_count + 1));
+    }
+
+    #[test]
+    fn paper_changes_preserve_blank_sheets_until_explicitly_trimmed() {
+        use crate::document::Layout;
+        let mut engine = Engine::default();
+        let _ = engine.set_doc_layout(Layout::FixedSize);
+        for _ in 0..14 {
+            let _ = engine.append_notebook_page();
+        }
+        let mut format = engine.document.config.format;
+        format.set_height(800.0);
+        format.set_width(1200.0);
+        let flags = engine.set_doc_format(format);
+        assert!(flags.store_modified);
+        assert_eq!(engine.document.fixed_page_count(), Some(15));
+        for layout in [
+            Layout::Infinite,
+            Layout::SemiInfinite,
+            Layout::ContinuousVertical,
+        ] {
+            let _ = engine.set_doc_layout(layout);
+            assert_eq!(engine.extract_pages_content(SplitOrder::RowMajor).len(), 15);
+        }
+        let _ = engine.set_doc_layout(Layout::FixedSize);
+        assert_eq!(engine.document.fixed_page_count(), Some(15));
+        let _ = engine.doc_resize_to_fit_content();
+        assert_eq!(engine.document.fixed_page_count(), Some(1));
+        assert!(!engine.doc_remove_page_fixed_size().resize);
+    }
+
+    #[test]
     fn fixed_size_notebook_exports_blank_pages_after_reopen() {
         let mut engine = Engine::default();
         engine.document.config.format.set_width(210.0 / 25.4 * 96.0);

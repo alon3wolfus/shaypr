@@ -41,9 +41,8 @@ pub(super) async fn open(window: RnAppWindow) {
     content.set_margin_bottom(12);
     content.set_margin_start(12);
     content.set_margin_end(12);
-    let status = gtk4::Label::new(Some(&gettext(
-        "Select four corners clockwise, starting at the top left.",
-    )));
+    let instructions = gettext("Select four corners clockwise, starting at the top left.");
+    let status = gtk4::Label::new(Some(&instructions));
     status.set_wrap(true);
     content.append(&status);
     let picture = gtk4::Picture::for_paintable(&texture);
@@ -101,11 +100,22 @@ pub(super) async fn open(window: RnAppWindow) {
         }
     ));
     marks.add_controller(click);
-    reset.connect_clicked(clone!(#[weak] marks, #[weak] import, #[strong] points, move |_| {
-        points.borrow_mut().clear();
-        marks.queue_draw();
-        import.set_sensitive(false);
-    }));
+    reset.connect_clicked(clone!(
+        #[weak]
+        marks,
+        #[weak]
+        import,
+        #[weak]
+        status,
+        #[strong]
+        points,
+        move |_| {
+            points.borrow_mut().clear();
+            marks.queue_draw();
+            status.set_text(&instructions);
+            import.set_sensitive(false);
+        }
+    ));
     let png = Rc::new(png);
     import.connect_clicked(clone!(#[weak] dialog, #[weak] status, #[weak] reset, #[weak] canvas, move |button| {
         let Ok(corners) = <[Point; 4]>::try_from(points.borrow().as_slice()) else { return; };

@@ -13,6 +13,79 @@ use std::time::Instant;
 use unicode_segmentation::GraphemeCursor;
 
 impl Typewriter {
+    // A click outside an existing block should place a new caret or select
+    // another block immediately, just like the first click on the canvas.
+    fn start_editing_at(
+        &mut self,
+        element: Element,
+        engine_view: &mut EngineViewMut,
+    ) -> WidgetFlags {
+        let mut widget_flags = WidgetFlags::default();
+        let mut refresh_state = false;
+        let mut new_state = TypewriterState::Start(
+            engine_view
+                .document
+                .snap_position(element.pos, engine_view.config),
+        );
+
+        if let Some(&stroke_key) = engine_view
+            .store
+            .stroke_hitboxes_contain_coord(engine_view.camera.viewport(), element.pos)
+            .last()
+        {
+            // When clicked on a textstroke, we start modifying it
+            if let Some(Stroke::TextStroke(textstroke)) =
+                engine_view.store.get_stroke_ref(stroke_key)
+            {
+                let cursor = if let Ok(new_cursor) =
+                    // get the cursor for the current position
+                    textstroke.get_cursor_for_global_coord(element.pos)
+                {
+                    new_cursor
+                } else {
+                    GraphemeCursor::new(0, textstroke.text.len(), true)
+                };
+
+                engine_view.store.update_chrono_to_last(stroke_key);
+
+                new_state = TypewriterState::Modifying {
+                    modify_state: ModifyState::Idle,
+                    stroke_key,
+                    cursor,
+                    pen_down: true,
+                };
+                refresh_state = true;
+            }
+        }
+
+        self.state = new_state;
+        self.reset_blink();
+
+        // after setting new state
+        if refresh_state {
+            // Update typewriter state for the current textstroke,
+            // and flag to update the UI
+            widget_flags |= self.update_state(engine_view);
+            widget_flags.refresh_ui = true;
+        }
+
+        // possibly nudge camera
+        widget_flags |= engine_view
+            .camera
+            .nudge_w_pos(element.pos, engine_view.document);
+        widget_flags |= engine_view
+            .document
+            .expand_autoexpand(engine_view.camera, engine_view.store);
+        engine_view.store.regenerate_rendering_in_viewport_threaded(
+            engine_view.tasks_tx.clone(),
+            false,
+            engine_view.camera.viewport(),
+            engine_view.camera.image_scale(),
+        );
+
+        widget_flags
+    }
+
     pub(super) fn handle_pen_event_down(
         &mut self,
         element: Element,
@@ -31,68 +104,7 @@ impl Typewriter {
 
         let event_result = match &mut self.state {
             TypewriterState::Idle | TypewriterState::Start { .. } => {
-                let mut refresh_state = false;
-                let mut new_state = TypewriterState::Start(
-                    engine_view
-                        .document
-                        .snap_position(element.pos, engine_view.config),
-                );
-
-                if let Some(&stroke_key) = engine_view
-                    .store
-                    .stroke_hitboxes_contain_coord(engine_view.camera.viewport(), element.pos)
-                    .last()
-                {
-                    // When clicked on a textstroke, we start modifying it
-                    if let Some(Stroke::TextStroke(textstroke)) =
-                        engine_view.store.get_stroke_ref(stroke_key)
-                    {
-                        let cursor = if let Ok(new_cursor) =
-                            // get the cursor for the current position
-                            textstroke.get_cursor_for_global_coord(element.pos)
-                        {
-                            new_cursor
-                        } else {
-                            GraphemeCursor::new(0, textstroke.text.len(), true)
-                        };
-
-                        engine_view.store.update_chrono_to_last(stroke_key);
-
-                        new_state = TypewriterState::Modifying {
-                            modify_state: ModifyState::Idle,
-                            stroke_key,
-                            cursor,
-                            pen_down: true,
-                        };
-                        refresh_state = true;
-                    }
-                }
-
-                self.state = new_state;
-                self.reset_blink();
-
-                // after setting new state
-                if refresh_state {
-                    // Update typewriter state for the current textstroke,
-                    // and flag to update the UI
-                    widget_flags |= self.update_state(engine_view);
-                    widget_flags.refresh_ui = true;
-                }
-
-                // possibly nudge camera
-                widget_flags |= engine_view
-                    .camera
-                    .nudge_w_pos(element.pos, engine_view.document);
-                widget_flags |= engine_view
-                    .document
-                    .expand_autoexpand(engine_view.camera, engine_view.store);
-                engine_view.store.regenerate_rendering_in_viewport_threaded(
-                    engine_view.tasks_tx.clone(),
-                    false,
-                    engine_view.camera.viewport(),
-                    engine_view.camera.image_scale(),
-                );
-
+                widget_flags |= self.start_editing_at(element, engine_view);
                 EventResult {
                     handled: true,
                     propagate: EventPropagation::Stop,
@@ -170,9 +182,12 @@ impl Typewriter {
                                     }
                                 }
                             } else {
-                                // If we click outside, reset to idle
-                                self.state = TypewriterState::Idle;
-                                progress = PenProgress::Finished;
+                                if *pen_down {
+                                    self.state = TypewriterState::Idle;
+                                    progress = PenProgress::Finished;
+                                } else {
+                                    widget_flags |= self.start_editing_at(element, engine_view);
+                                }
                             }
                         }
 
@@ -270,9 +285,12 @@ impl Typewriter {
                                     }
                                 }
                             } else {
-                                // If we click outside, reset to idle
-                                self.state = TypewriterState::Idle;
-                                progress = PenProgress::Finished;
+                                if *pen_down {
+                                    self.state = TypewriterState::Idle;
+                                    progress = PenProgress::Finished;
+                                } else {
+                                    widget_flags |= self.start_editing_at(element, engine_view);
+                                }
                             }
                         }
 
@@ -516,9 +534,13 @@ impl Typewriter {
         &mut self,
         keyboard_key: KeyboardKey,
         modifier_keys: HashSet<ModifierKey>,
-        _now: Instant,
+        now: Instant,
         engine_view: &mut EngineViewMut,
     ) -> (EventResult<PenProgress>, WidgetFlags) {
+        if keyboard_key == KeyboardKey::Escape {
+            return self.handle_pen_event_cancel(now, engine_view);
+        }
+
         let mut widget_flags = WidgetFlags::default();
         self.pos = None;
 

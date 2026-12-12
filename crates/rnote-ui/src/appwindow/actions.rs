@@ -548,11 +548,18 @@ impl RnAppWindow {
         }));
         self.add_action(&fold);
         let checklist = gio::SimpleAction::new("insert-checklist-item", None);
-        checklist.connect_activate(clone!(#[weak(rename_to = appwindow)] self, move |_, _| {
-            let Some(canvas) = appwindow.active_tab_canvas() else { return; };
-            let flags = canvas.engine_mut().insert_text("☐ ".to_owned(), None);
-            appwindow.handle_widget_flags(flags, &canvas);
-        }));
+        checklist.connect_activate(clone!(
+            #[weak(rename_to = appwindow)]
+            self,
+            move |_, _| {
+                let Some(canvas) = appwindow.active_tab_canvas() else {
+                    return;
+                };
+                canvas.grab_focus();
+                let flags = canvas.engine_mut().insert_text("☐ ".to_owned(), None);
+                appwindow.handle_widget_flags(flags, &canvas);
+            }
+        ));
         self.add_action(&checklist);
 
         let toggle = gio::SimpleAction::new("toggle-checklist-item", None);
@@ -788,8 +795,10 @@ impl RnAppWindow {
                 let Some(canvas) = appwindow.active_tab_canvas() else {
                     return;
                 };
-                let widget_flags = canvas.engine_mut().doc_resize_to_fit_content();
-                appwindow.handle_widget_flags(widget_flags, &canvas);
+                let mut flags = canvas.engine_mut().doc_resize_to_fit_content();
+                flags.store_modified |= flags.resize;
+                appwindow.handle_widget_flags(flags, &canvas);
+                appwindow.refresh_page_rail();
             }
         ));
 
@@ -805,6 +814,7 @@ impl RnAppWindow {
                     .engine_mut()
                     .return_to_origin(canvas.parent().map(|p| p.width() as f64));
                 appwindow.handle_widget_flags(widget_flags, &canvas);
+                appwindow.refresh_page_rail();
             }
         ));
 

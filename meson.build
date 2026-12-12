@@ -341,10 +341,14 @@ if build_cli == true
         env: cargo_env,
     )
 
-    # cli cargo build
+    # The Shaypr UI target already builds both binaries on every install.
+    # Stage the CLI from that same invocation, including engine-only updates.
+    cli_from_ui = shaypr_install and build_ui
     custom_target(
         'cli-cargo-build',
         build_by_default: true,
+        build_always_stale: shaypr_install,
+        depends: cli_from_ui ? [app_cargo_build] : [],
         input: cli_sources,
         output: cli_output,
         console: true,
@@ -358,8 +362,8 @@ if build_cli == true
             cargo,
             cargo_target_dir / rust_target_folder / 'rnote-cli',
             meson.project_build_root() / '@OUTPUT@',
-            cli_cargo_options,
-            build_ui ? ['-p', 'rnote'] : [],
+            cli_from_ui ? ['--copy-only'] : cli_cargo_options,
+            build_ui and not cli_from_ui ? ['-p', 'rnote'] : [],
         ],
     )
 endif

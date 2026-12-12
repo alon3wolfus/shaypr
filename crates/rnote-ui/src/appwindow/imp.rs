@@ -32,6 +32,9 @@ pub(crate) struct RnAppWindow {
     pub(crate) advanced_toolbar: Cell<bool>,
     pub(crate) focus_mode: Cell<bool>,
     pub(crate) pen_palette_visible: Cell<bool>,
+    pub(super) page_list: RefCell<Option<super::writing_desk::PageList>>,
+    pub(super) page_list_dirty: Cell<bool>,
+    pub(super) page_list_update_pending: Cell<bool>,
     pub(crate) settings_dialog: RefCell<Option<adw::Dialog>>,
     pub(crate) devel_mode: Cell<bool>,
     pub(crate) visual_debug: Cell<bool>,
@@ -48,6 +51,8 @@ pub(crate) struct RnAppWindow {
     #[template_child]
     pub(crate) main_header: TemplateChild<RnMainHeader>,
     #[template_child]
+    pub(crate) compact_header: TemplateChild<adw::Breakpoint>,
+    #[template_child]
     pub(crate) split_view: TemplateChild<adw::OverlaySplitView>,
     #[template_child]
     pub(crate) sidebar: TemplateChild<RnSidebar>,
@@ -58,7 +63,7 @@ pub(crate) struct RnAppWindow {
     #[template_child]
     pub(crate) page_bar: TemplateChild<gtk4::Box>,
     #[template_child]
-    pub(crate) page_rail: TemplateChild<gtk4::ScrolledWindow>,
+    pub(crate) page_rail: TemplateChild<gtk4::Box>,
 }
 
 impl Default for RnAppWindow {
@@ -79,6 +84,9 @@ impl Default for RnAppWindow {
             advanced_toolbar: Cell::new(false),
             focus_mode: Cell::new(false),
             pen_palette_visible: Cell::new(true),
+            page_list: RefCell::new(None),
+            page_list_dirty: Cell::new(false),
+            page_list_update_pending: Cell::new(false),
             settings_dialog: RefCell::new(None),
             devel_mode: Cell::new(false),
             visual_debug: Cell::new(false),
@@ -92,6 +100,7 @@ impl Default for RnAppWindow {
 
             overview: TemplateChild::<adw::TabOverview>::default(),
             main_header: TemplateChild::<RnMainHeader>::default(),
+            compact_header: TemplateChild::default(),
             split_view: TemplateChild::<adw::OverlaySplitView>::default(),
             sidebar: TemplateChild::<RnSidebar>::default(),
             tabbar: TemplateChild::<adw::TabBar>::default(),
@@ -669,28 +678,17 @@ impl RnAppWindow {
             obj.sidebar()
                 .workspacebrowser()
                 .grid()
-                .remove(&obj.sidebar().workspacebrowser().corner_filler());
-            obj.sidebar()
-                .workspacebrowser()
-                .grid()
                 .remove(&obj.sidebar().workspacebrowser().dir_box());
             obj.sidebar()
                 .workspacebrowser()
                 .grid()
                 .remove(&obj.sidebar().workspacebrowser().files_scroller());
             obj.sidebar().workspacebrowser().grid().attach(
-                &obj.sidebar().workspacebrowser().corner_filler(),
-                0,
-                0,
-                1,
-                1,
-            );
-            obj.sidebar().workspacebrowser().grid().attach(
                 &obj.sidebar().workspacebrowser().workspacesbar(),
                 0,
+                0,
                 1,
-                1,
-                1,
+                2,
             );
             obj.sidebar().workspacebrowser().grid().attach(
                 &obj.sidebar().workspacebrowser().dir_box(),
@@ -790,10 +788,6 @@ impl RnAppWindow {
             obj.sidebar()
                 .workspacebrowser()
                 .grid()
-                .remove(&obj.sidebar().workspacebrowser().corner_filler());
-            obj.sidebar()
-                .workspacebrowser()
-                .grid()
                 .remove(&obj.sidebar().workspacebrowser().workspacesbar());
             obj.sidebar().workspacebrowser().grid().attach(
                 &obj.sidebar().workspacebrowser().dir_box(),
@@ -810,18 +804,11 @@ impl RnAppWindow {
                 1,
             );
             obj.sidebar().workspacebrowser().grid().attach(
-                &obj.sidebar().workspacebrowser().corner_filler(),
+                &obj.sidebar().workspacebrowser().workspacesbar(),
                 2,
                 0,
                 1,
-                1,
-            );
-            obj.sidebar().workspacebrowser().grid().attach(
-                &obj.sidebar().workspacebrowser().workspacesbar(),
                 2,
-                1,
-                1,
-                1,
             );
             obj.sidebar()
                 .workspacebrowser()

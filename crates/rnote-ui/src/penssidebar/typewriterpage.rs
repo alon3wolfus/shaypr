@@ -177,6 +177,7 @@ impl RnTypewriterPage {
                 let Some(canvas) = appwindow.active_tab_canvas() else {
                     return;
                 };
+                canvas.grab_focus();
                 let widget_flags = canvas.engine_mut().insert_text(emoji_str.to_string(), None);
                 appwindow.handle_widget_flags(widget_flags, &canvas);
             }

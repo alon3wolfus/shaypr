@@ -7,7 +7,13 @@
     <property name="default-height">600</property>
     <child>
       <object class="AdwBreakpoint">
-        <condition>max-width: 860sp</condition>
+        <condition>max-width: 970sp</condition>
+        <setter object="page_rail" property="width-request">128</setter>
+      </object>
+    </child>
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 880sp</condition>
         <setter object="split_view" property="collapsed">true</setter>
       </object>
     </child>
@@ -27,43 +33,55 @@
             </property>
             <!-- main view -->
             <property name="content">
-              <object class="AdwToolbarView">
-                <property name="top-bar-style">raised</property>
-                <child type="top">
-                  <object class="RnMainHeader" id="main_header">
+              <object class="AdwBreakpointBin">
+                <property name="width-request">510</property>
+                <property name="height-request">380</property>
+                <child>
+                  <object class="AdwBreakpoint" id="compact_header">
+                    <condition>max-width: 740sp</condition>
                   </object>
                 </child>
-                <property name="content">
-                  <object class="GtkBox">
-                    <property name="orientation">vertical</property>
-                    <child>
-                      <object class="AdwTabBar" id="tabbar">
+                <property name="child">
+                  <object class="AdwToolbarView">
+                    <property name="top-bar-style">raised</property>
+                    <child type="top">
+                      <object class="RnMainHeader" id="main_header">
                       </object>
                     </child>
-                    <child>
+                    <property name="content">
                       <object class="GtkBox">
-                        <property name="vexpand">true</property>
+                        <property name="orientation">vertical</property>
                         <child>
-                          <object class="GtkScrolledWindow" id="page_rail">
-                            <property name="visible">false</property>
-                            <property name="width-request">174</property>
-                            <property name="hscrollbar-policy">never</property>
-                            <style><class name="page-rail"/></style>
+                          <object class="AdwTabBar" id="tabbar">
                           </object>
                         </child>
                         <child>
-                          <object class="RnOverlays" id="overlays">
-                            <property name="hexpand">true</property>
+                          <object class="GtkBox">
                             <property name="vexpand">true</property>
+                            <child>
+                              <object class="GtkBox" id="page_rail">
+                                <property name="visible">false</property>
+                                <property name="width-request">174</property>
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">4</property>
+                                <style><class name="page-rail"/></style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="RnOverlays" id="overlays">
+                                <property name="hexpand">true</property>
+                                <property name="vexpand">true</property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox" id="page_bar">
+                            <style><class name="page-bar"/></style>
                           </object>
                         </child>
                       </object>
-                    </child>
-                    <child>
-                      <object class="GtkBox" id="page_bar">
-                        <style><class name="page-bar"/></style>
-                      </object>
-                    </child>
+                    </property>
                   </object>
                 </property>
               </object>

@@ -15,7 +15,8 @@ options=('!lto' '!debug')
 prepare() {
     mkdir -p "$srcdir/shaypr"
     git -C "$startdir" ls-files -z --cached --others --exclude-standard -- \
-        . ':(exclude)src' ':(exclude)pkg' ':(exclude)*.pkg.tar.*' |
+        . ':(exclude)src' ':(exclude)pkg' ':(exclude)*.pkg.tar.*' \
+        ':(exclude)inspo' ':(exclude)docs/screenshots' |
         tar -C "$startdir" --null -T - -cf - | tar -C "$srcdir/shaypr" -xf -
 }
 

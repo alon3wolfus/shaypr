@@ -672,12 +672,9 @@ impl Typewriter {
     pub(crate) fn insert_text(
         &mut self,
         text: String,
-        preferred_pos: Option<na::Vector2<f64>>,
+        pos: na::Vector2<f64>,
         engine_view: &mut EngineViewMut,
     ) -> WidgetFlags {
-        let pos = preferred_pos.unwrap_or_else(|| {
-            engine_view.camera.viewport().mins.coords + Stroke::IMPORT_OFFSET_DEFAULT
-        });
         let mut widget_flags = WidgetFlags::default();
         let text_width = engine_view
             .config
@@ -1034,6 +1031,74 @@ fn play_sound(
 
 #[cfg(test)]
 mod checklist_tests {
+    #[test]
+    fn a_click_outside_the_current_block_positions_the_next_checklist() {
+        use rnote_compose::penevent::{KeyboardKey, PenEvent};
+        use rnote_compose::penpath::Element;
+        use std::time::Instant;
+
+        for escape in [false, true] {
+            let mut engine = crate::Engine::default();
+            let _ = engine.insert_text("First".into(), Some(na::vector![100.0, 80.0]));
+            if escape {
+                let _ = engine.handle_pen_event(
+                    PenEvent::KeyPressed {
+                        keyboard_key: KeyboardKey::Escape,
+                        modifier_keys: Default::default(),
+                    },
+                    None,
+                    Instant::now(),
+                );
+            }
+            let element = Element {
+                pos: na::vector![100.0, 300.0],
+                pressure: 0.5,
+            };
+            let _ = engine.handle_pen_event(
+                PenEvent::Down {
+                    element,
+                    modifier_keys: Default::default(),
+                },
+                None,
+                Instant::now(),
+            );
+            let _ = engine.handle_pen_event(
+                PenEvent::Up {
+                    element,
+                    modifier_keys: Default::default(),
+                },
+                None,
+                Instant::now(),
+            );
+            let _ = engine.insert_text("☐ Second".into(), None);
+            let bounds = engine
+                .store
+                .strokes_bounds(&engine.store.stroke_keys_unordered());
+            assert_eq!(bounds.len(), 2);
+            assert!(bounds.iter().any(|b| b.mins.y >= 290.0));
+        }
+    }
+
+    #[test]
+    fn checklist_before_the_first_click_stays_on_the_first_sheet() {
+        use crate::document::Layout;
+        use rnote_compose::SplitOrder;
+
+        for layout in [Layout::FixedSize, Layout::Infinite] {
+            let mut engine = crate::Engine::default();
+            let _ = engine.set_doc_layout(layout);
+            let _ = engine.insert_text("☐ Check the water level".into(), None);
+            let pages = engine.pages_bounds_w_content(SplitOrder::default());
+            assert_eq!(pages.len(), 1);
+            assert_eq!(pages[0].mins, na::point![0.0, 0.0]);
+            let bounds = engine
+                .store
+                .strokes_bounds(&engine.store.stroke_keys_unordered());
+            assert_eq!(bounds.len(), 1);
+            assert!(bounds[0].mins.x >= 0.0 && bounds[0].mins.y >= 0.0);
+        }
+    }
+
     #[test]
     fn heading_fold_survives_snapshot_without_losing_search_text() {
         use crate::strokes::Stroke;

@@ -16,7 +16,11 @@ print(f"""
 """, file=sys.stderr)
 
 if not os.environ.get("DESTDIR", ""):
-    if sys.platform.startswith("linux") or sys.platform.startswith("darwin"):
+    if app_name == "shaypr":
+        if os.environ.get("SHAYPR_FONTS_UNCHANGED") != "1":
+            print("Refreshing Shaypr fonts...", file=sys.stderr)
+            call(["fc-cache", "-f", os.path.join(datadir, "fonts", "shaypr-fonts")])
+    elif sys.platform.startswith("linux") or sys.platform.startswith("darwin"):
         print("Rebuilding font cache...", file=sys.stderr)
         call(["fc-cache", "-v", "-f"])
     elif sys.platform == "win32":

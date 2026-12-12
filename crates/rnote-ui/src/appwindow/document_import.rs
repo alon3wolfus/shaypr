@@ -22,7 +22,6 @@ impl RnAppWindow {
         canvas.set_empty(false);
         canvas.set_unsaved_changes(true);
         self.handle_widget_flags(flags, &canvas);
-        self.refresh_page_rail();
         if imported.warnings > 0 {
             let message = gettext("Some OneNote content could not be imported. The source notebook is available for reference.");
             self.overlays().toast_overlay().add_toast(adw::Toast::new(&message));

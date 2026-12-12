@@ -725,30 +725,14 @@ impl RnSettingsPanel {
                         return;
                     };
 
-                    let doc_config = appwindow.document_config_preset_ref().clone();
-                    canvas
-                        .engine_mut()
-                        .document
-                        .config
-                        .format
-                        .set_width(doc_config.format.width());
-                    canvas
-                        .engine_mut()
-                        .document
-                        .config
-                        .format
-                        .set_height(doc_config.format.height());
-                    canvas
-                        .engine_mut()
-                        .document
-                        .config
-                        .format
-                        .set_dpi(doc_config.format.dpi());
-
-                    let mut widget_flags = canvas.engine_mut().doc_resize_autoexpand();
-                    widget_flags |= canvas.engine_mut().background_rendering_regenerate();
-                    widget_flags.refresh_ui = true;
-                    appwindow.handle_widget_flags(widget_flags, &canvas);
+                    let preset = appwindow.document_config_preset_ref().format;
+                    let mut format = canvas.engine_ref().document.config.format;
+                    format.set_width(preset.width());
+                    format.set_height(preset.height());
+                    format.set_dpi(preset.dpi());
+                    let flags = canvas.engine_mut().set_doc_format(format);
+                    appwindow.handle_widget_flags(flags, &canvas);
+                    appwindow.refresh_page_rail();
                 }
             ));
 
@@ -825,30 +809,20 @@ impl RnSettingsPanel {
                     return;
                 };
 
-                let doc_config = appwindow.document_config_preset_ref().clone();
-                canvas.engine_mut().document.config.layout = doc_config.layout;
-                canvas.engine_mut().document.config.format.border_color =
-                    doc_config.format.border_color;
-                canvas.engine_mut().document.config.background.color = doc_config.background.color;
-                canvas.engine_mut().document.config.background.pattern =
-                    doc_config.background.pattern;
-                canvas.engine_mut().document.config.background.pattern_size =
-                    doc_config.background.pattern_size;
-                canvas.engine_mut().document.config.background.pattern_color =
-                    doc_config.background.pattern_color;
-                canvas.engine_mut().document.config.format.show_borders =
-                    doc_config.format.show_borders;
-                canvas
-                    .engine_mut()
-                    .document
-                    .config
-                    .format
-                    .show_origin_indicator = doc_config.format.show_origin_indicator;
-
-                let mut widget_flags = canvas.engine_mut().doc_resize_autoexpand();
-                widget_flags |= canvas.engine_mut().background_rendering_regenerate();
-                widget_flags.refresh_ui = true;
-                appwindow.handle_widget_flags(widget_flags, &canvas);
+                let preset = appwindow.document_config_preset_ref().clone();
+                let mut engine = canvas.engine_mut();
+                let mut flags = engine.set_doc_layout(preset.layout);
+                let config = &mut engine.document.config;
+                config.format.border_color = preset.format.border_color;
+                config.format.show_borders = preset.format.show_borders;
+                config.format.show_origin_indicator = preset.format.show_origin_indicator;
+                config.background = preset.background;
+                flags |= engine.background_rendering_regenerate();
+                flags.refresh_ui = true;
+                flags.store_modified = true;
+                drop(engine);
+                appwindow.handle_widget_flags(flags, &canvas);
+                appwindow.refresh_page_rail();
             }
         ));
 
@@ -860,8 +834,11 @@ impl RnSettingsPanel {
                     let Some(canvas) = appwindow.active_tab_canvas() else {
                         return;
                     };
-                    canvas.engine_mut().document.config.format.show_borders = row.is_active();
-                    canvas.queue_draw();
+                    if canvas.engine_ref().document.config.format.show_borders != row.is_active() {
+                        canvas.engine_mut().document.config.format.show_borders = row.is_active();
+                        canvas.set_unsaved_changes(true);
+                        canvas.queue_draw();
+                    }
                 }
             ));
 
@@ -943,12 +920,6 @@ impl RnSettingsPanel {
                     let Some(canvas) = appwindow.active_tab_canvas() else {
                         return;
                     };
-
-                    appwindow
-                        .main_header()
-                        .canvasmenu()
-                        .fixedsize_quickactions_box()
-                        .set_sensitive(document_layout == Layout::FixedSize);
 
                     if canvas.engine_ref().document.config.layout != document_layout {
                         let mut widget_flags = canvas.engine_mut().set_doc_layout(document_layout);
@@ -1149,13 +1120,23 @@ impl RnSettingsPanel {
                     let Some(canvas) = appwindow.active_tab_canvas() else {
                         return;
                     };
-                    canvas
-                        .engine_mut()
+                    if canvas
+                        .engine_ref()
                         .document
                         .config
                         .format
-                        .show_origin_indicator = row.is_active();
-                    canvas.queue_draw();
+                        .show_origin_indicator
+                        != row.is_active()
+                    {
+                        canvas
+                            .engine_mut()
+                            .document
+                            .config
+                            .format
+                            .show_origin_indicator = row.is_active();
+                        canvas.set_unsaved_changes(true);
+                        canvas.queue_draw();
+                    }
                 }
             ));
 
@@ -1444,10 +1425,9 @@ impl RnSettingsPanel {
         imp.doc_background_pattern_height_unitentry
             .set_dpi_keep_value(temporary_format.dpi());
 
-        canvas.engine_mut().document.config.format = temporary_format;
-        let mut widget_flags = canvas.engine_mut().doc_resize_to_fit_content();
-        widget_flags.store_modified = true;
-        appwindow.handle_widget_flags(widget_flags, &canvas);
+        let flags = canvas.engine_mut().set_doc_format(temporary_format);
+        appwindow.handle_widget_flags(flags, &canvas);
+        appwindow.refresh_page_rail();
     }
 }
 

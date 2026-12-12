@@ -180,7 +180,7 @@
             </object>
           </child>
           <child>
-            <object class="GtkBox" id="fixedsize_quickactions_box">
+            <object class="GtkBox">
               <property name="orientation">horizontal</property>
               <property name="spacing">6</property>
               <property name="hexpand">true</property>
@@ -197,8 +197,7 @@ Available in Fixed-Size Document Layout.</property>
               <child>
                 <object class="GtkButton">
                   <property name="icon_name">add-page-symbolic</property>
-                  <property name="tooltip_text" translatable="yes">Add Page.
-Available in Fixed-Size Document Layout.</property>
+                  <property name="tooltip_text" translatable="yes">Append a blank page and go to it.</property>
                   <property name="action-name">win.add-page-to-doc</property>
                   <property name="hexpand">true</property>
                 </object>

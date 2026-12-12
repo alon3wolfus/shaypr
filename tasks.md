@@ -55,9 +55,32 @@ Physical Latitude verification is tracked in [tests.md](tests.md#device-checks).
 ## User guide, notebook creation, and Linux updates
 
 - [x] Document the shipped workflows in [readme.md](readme.md) with screenshots from Shaypr.
-- [x] Add **New Notebook** to the library, illustrate the four layouts, and show **Add Page** below the page list. Fixed-size notebooks retain added sheets on save and export.
+- [x] Add **New Notebook** to the library, illustrate the four layouts, and show **Add Page** below the page list. Preserve blank sheets through save, reopen and PDF export in all four layouts.
 - [x] Reuse the installer build cache on repeat installs. Document the first build and update flow in [BUILDING.md](BUILDING.md#install-shaypr-on-linux).
 - [x] Triage the Apple Notes research in [redesign.md](redesign.md#proposed-future-actions-ranked-for-review).
+
+## Verification and installation
+
+- [x] Finish the current software checks, fix reproducible failures, and record [the results](tests.md#software-checks-on-12-december-2026). Keep [test.md](test.md) as the full checklist for repeat testing. Leave physical device checks for the user.
+- [x] **Reduce install and update time without dropping app quality.** Reuse compatible builds across checkouts, skip redundant linking and refresh only changed fonts. Keep release settings and both installed binaries. See [measurements and launcher checks](tests.md#installation-checks-on-12-december-2026).
+- [x] Add close two-finger navigation in Write, improve automatic arrow and rectangle recognition, and keep audio playback in Links & Files. Track physical retests in [Device checks](tests.md#device-checks).
+
+## Deferred user-requested improvements
+
+Start with in-notebook search and quick page navigation. These address long notebooks using the typed text and page list Shaypr already stores.
+
+1. [ ] **Find inside the open notebook.** Search typed text with Ctrl+F, show match context, and move between results without changing ink or text. Add search within PDF backgrounds in a follow-up. [Rnote text search request](https://github.com/flxzt/rnote/issues/224) · [Xournal++ PDF search](https://xournalpp.github.io/guide/pdfs/)
+2. [ ] **Jump directly to a page.** Accept a page number from the Pages menu and a keyboard shortcut so a long document can be navigated without scrolling the list. [Xournal++ page navigation](https://xournalpp.github.io/guide/pdfs/)
+3. [ ] **Page thumbnails on demand.** Show ink and PDF backgrounds in the page rail with legible numbering. Render only the visible previews and offer a compact list for smaller screens. [Xournal++ sidebar preview feedback](https://github.com/xournalpp/xournalpp/issues/7246)
+4. [ ] **Reorder, duplicate, and remove individual pages.** Start with fixed-size notebooks. Carry page ink, titles, and embedded files with the page, and support Undo. [Page rearrangement request](https://github.com/xournalpp/xournalpp/issues/4905) · [Xournal++ duplicate-page workflow](https://github.com/xournalpp/xournalpp/blob/master/CHANGELOG.md)
+5. [ ] **Recover unsaved drafts after a crash.** Checkpoint untitled notes locally and offer Restore or Discard on restart. Keep the last saved notebook intact. [Xournal++ auto-save and backup](https://github.com/xournalpp/xournalpp)
+6. [ ] **Remember pen and marker settings independently.** Preserve each tool's color, width, and opacity when switching. Let users save a few named combinations. [Rnote per-brush color request](https://github.com/flxzt/rnote/issues/1397)
+7. [ ] **Page bookmarks and PDF outlines.** Jump back to flagged pages, label bookmarks, and use the original PDF's chapter outline when available. [Xournal++ bookmark plugin](https://github.com/daisydaisyyy/xournalpp-bookmarks-plugin)
+8. [ ] **Select and highlight actual PDF text.** Let users copy selectable source text and apply highlights that align with the text and survive export. [PDF text selection request](https://github.com/xournalpp/xournalpp/issues/1745) · [PDF highlight export report](https://github.com/xournalpp/xournalpp/issues/6829)
+9. [ ] **Named notebook templates.** Save combinations of page size, orientation, ruling, and layout, then choose them from New Notebook. [Rnote canvas presets request](https://github.com/flxzt/rnote/issues/996)
+10. [ ] **Remember the last export folder.** Offer the previous successful export destination and fall back to the notebook folder when that destination is unavailable. [Xournal++ export-location request](https://github.com/xournalpp/xournalpp/issues/7937)
+
+- [ ] **Subtle desktop polish.** Try a small amount of translucency on the floating pen dock and other controls that overlap the canvas. Keep paper and document text opaque. Use native GTK spacing, quiet borders, and one accent. Check light and dark contrast and both window widths while writing under the dock.
 
 ## Reference research
 

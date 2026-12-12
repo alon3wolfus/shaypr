@@ -120,9 +120,13 @@ impl RnOverlays {
         };
         picker.set_halign(horizontal);
         picker.set_valign(vertical);
-        picker.set_margin_top(16);
-        picker.set_margin_start(18);
-        picker.set_margin_end(18);
+        // Keep both toolbars usable when the pen dock moves to a top corner.
+        self.colorpicker()
+            .set_valign(if vertical == gtk4::Align::Start {
+                gtk4::Align::End
+            } else {
+                gtk4::Align::Start
+            });
     }
 
     pub(crate) fn penpicker(&self) -> RnPenPicker {
@@ -159,6 +163,11 @@ impl RnOverlays {
 
     pub(crate) fn init(&self, appwindow: &RnAppWindow) {
         let imp = self.imp();
+        let compact = &appwindow.imp().compact_header;
+        for side in ["margin-start", "margin-end"] {
+            compact.add_setter(&*imp.penpicker, side, Some(&6_i32.to_value()));
+            compact.add_setter(&*imp.colorpicker, side, Some(&6_i32.to_value()));
+        }
         imp.colorpicker.get().init(appwindow);
         imp.penssidebar.get().init(appwindow);
         imp.penpicker.get().init(appwindow);

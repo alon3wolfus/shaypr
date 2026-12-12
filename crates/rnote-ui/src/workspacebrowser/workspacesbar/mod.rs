@@ -288,24 +288,27 @@ impl RnWorkspacesBar {
         self.select_workspace_by_index(selected_workspace_index);
     }
 
+    fn refresh_workspace_controls(&self) {
+        let imp = self.imp();
+        let index = self.selected_workspace_index();
+        let count = imp.workspace_list.n_items();
+        imp.move_selected_workspace_up_button
+            .set_sensitive(index.is_some_and(|i| i > 0));
+        imp.move_selected_workspace_down_button
+            .set_sensitive(index.is_some_and(|i| i + 1 < count));
+        imp.remove_selected_workspace_button
+            .set_sensitive(index.is_some() && count > 1);
+        imp.edit_selected_workspace_button
+            .set_sensitive(index.is_some());
+    }
+
     pub(crate) fn init(&self, appwindow: &RnAppWindow) {
         self.setup_actions(appwindow);
 
         self.imp().workspace_list.connect_items_changed(clone!(
             #[weak(rename_to=workspacesbar)]
             self,
-            move |list, _, _, _| {
-                workspacesbar
-                    .imp()
-                    .remove_selected_workspace_button
-                    .get()
-                    .set_sensitive(list.n_items() > 1);
-                workspacesbar
-                    .imp()
-                    .edit_selected_workspace_button
-                    .get()
-                    .set_sensitive(list.n_items() > 0);
-            }
+            move |_, _, _, _| workspacesbar.refresh_workspace_controls()
         ));
 
         let workspace_listbox = self.imp().workspaces_listbox.get();
@@ -315,6 +318,7 @@ impl RnWorkspacesBar {
             #[weak(rename_to=workspacesbar)]
             self,
             move |_| {
+                workspacesbar.refresh_workspace_controls();
                 if let Some(entry) = workspacesbar.selected_workspacelistentry() {
                     let dir = entry.dir();
                     let name = entry.name();
@@ -475,27 +479,9 @@ impl RnWorkspacesBar {
 
         // Add workspace
         action_add_workspace.connect_activate(clone!(
-            #[weak(rename_to=workspacesbar)]
-            self,
             #[weak]
             appwindow,
-            move |_, _| {
-                glib::spawn_future_local(clone!(
-                    #[weak]
-                    workspacesbar,
-                    #[weak]
-                    appwindow,
-                    async move {
-                        let entry = workspacesbar
-                            .selected_workspacelistentry()
-                            .unwrap_or_default();
-                        workspacesbar.push_workspace(entry);
-
-                        // Popup the edit dialog after creation
-                        dialogs::dialog_edit_selected_workspace(&appwindow).await;
-                    }
-                ));
-            }
+            move |_, _| dialogs::dialog_workspace(&appwindow, true)
         ));
 
         action_remove_selected_workspace.connect_activate(clone!(
@@ -533,15 +519,7 @@ impl RnWorkspacesBar {
         action_edit_selected_workspace.connect_activate(clone!(
             #[weak]
             appwindow,
-            move |_, _| {
-                glib::spawn_future_local(clone!(
-                    #[weak]
-                    appwindow,
-                    async move {
-                        dialogs::dialog_edit_selected_workspace(&appwindow).await;
-                    }
-                ));
-            }
+            move |_, _| dialogs::dialog_workspace(&appwindow, false)
         ));
     }
 }

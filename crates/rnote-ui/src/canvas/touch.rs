@@ -43,6 +43,8 @@ impl<T: Eq + Hash> TouchRouter<T> {
         self.mode.unwrap_or(requested)
     }
 
+    pub(super) fn idle(&self) -> bool { self.contacts.is_empty() }
+
     pub(super) fn single_stroke_active(&self) -> bool {
         self.contacts.values().any(|route| *route == TouchRoute::Ink(TouchMode::Single))
     }
@@ -235,4 +237,49 @@ fn rejects_palm_jumps_and_allows_fast_writing() {
     assert!(is_touch_jump(510.0, 260.0, 8));
     assert!(is_touch_jump(220.0, 150.0, 200));
     assert!(!is_touch_jump(55.0, 18.0, 16));
+}
+
+
+/// Coordinates stay in logical screen pixels, independent of document zoom.
+pub(super) fn close_pair(distance: f64, elapsed: u32, palm: f64) -> bool {
+    let separation = if palm > 0.0 { palm } else { 125.0 };
+    elapsed <= 180 && distance > 0.0 && distance <= separation * 0.60
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct PanPair {
+    pub points: [(usize, na::Vector2<f64>); 2],
+    pub center: na::Vector2<f64>,
+    pub distance: f64,
+    pub offset: na::Vector2<f64>,
+    pub zoom: f64,
+}
+
+impl PanPair {
+    pub fn transform(&self, block_zoom: bool) -> (f64, na::Vector2<f64>) {
+        let [(_, a), (_, b)] = self.points;
+        let span = (a - b).norm();
+        let zoom = if block_zoom || (span - self.distance).abs() < 6.0 {
+            self.zoom
+        } else {
+            (self.zoom * span / self.distance)
+                .clamp(rnote_engine::Camera::ZOOM_MIN, rnote_engine::Camera::ZOOM_MAX)
+        };
+        (zoom, (self.offset + self.center) * (zoom / self.zoom) - (a + b) * 0.5)
+    }
+}
+
+#[test]
+fn close_navigation_uses_calibration_and_tracks_the_midpoint() {
+    assert!(close_pair(60., 180, 100.));
+    assert!(!close_pair(61., 50, 100.));
+    assert!(!close_pair(40., 181, 100.));
+    assert!(close_pair(55., 100, 0.));
+    let pair = PanPair {
+        points: [(1, na::vector![0., 35.]), (2, na::vector![80., 35.])],
+        center: na::vector![30., 30.], distance: 40.,
+        offset: na::vector![10., 10.], zoom: 1.,
+    };
+    assert_eq!(pair.transform(true), (1., na::vector![0., 5.]));
+    assert_eq!(pair.transform(false), (2., na::vector![40., 45.]));
 }

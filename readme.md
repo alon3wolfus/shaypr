@@ -9,11 +9,12 @@ Shaypr is a Linux notebook for handwriting, sketching, typing, and annotating do
 - [Find notebooks and move between pages](#find-notebooks-and-move-between-pages)
 - [Link files, record audio, and scan photos](#link-files-record-audio-and-scan-photos)
 - [Open, import, save, and export](#open-import-save-and-export)
+- [Use the command line](#use-the-command-line)
 - [Settings and shortcuts](#settings-and-shortcuts)
 
 ## Install and launch
 
-Install the native build prerequisites in [BUILDING.md](BUILDING.md), including Rust, Meson, GTK 4, libadwaita, and the distribution-specific development packages. Install Python 3 for editable DOCX, ODT, and HTML import. Audio recording uses FFmpeg with PulseAudio or a compatible PipeWire Pulse server.
+Install the [native build prerequisites](BUILDING.md#install-shaypr-on-linux), including Rust, Meson, GTK 4, libadwaita, Python 3, and the distribution-specific development packages. Audio recording uses FFmpeg with PulseAudio or a compatible PipeWire Pulse server.
 
 ```bash
 git clone https://github.com/alon3wolfus/shaypr.git
@@ -21,9 +22,15 @@ cd shaypr
 ./install.sh
 ```
 
-Run the installer as your desktop user. It places `shaypr` in `~/.local/bin` and installs the icon, settings schema, and desktop entry under the XDG data directory. Look for **Shaypr** in your Linux app menu or run `rofi -show drun` and type **Shaypr**. From a terminal use `~/.local/bin/shaypr`, optionally followed by a file path. The desktop entry also advertises supported file types for the file manager’s **Open With** menu and offers **New Window** where the launcher exposes desktop actions. With `./install.sh /absolute/prefix`, add that prefix’s `share` directory to `XDG_DATA_DIRS` for launcher discovery.
+Run the installer as your desktop user. It places `shaypr` and `shaypr-cli` in `~/.local/bin` and installs the icon, settings schema, and desktop entry under the XDG data directory. Look for **Shaypr** in your Linux app menu or run `rofi -show drun` and type **Shaypr**.
 
-To update, quit Shaypr and rerun `./install.sh` from the updated checkout with the same prefix. The first run with the caching installer populates the build cache. Later runs reuse compiled dependencies. See [BUILDING.md](BUILDING.md#install-shaypr-on-linux) for the cache location and clean-build instructions.
+![Shaypr selected in rofi’s application results](docs/screenshots/rofi.png)
+
+*Press Enter on the highlighted result. A new profile opens setup. After setup, you can create or open a notebook in the library.*
+
+From a terminal use `~/.local/bin/shaypr`, optionally followed by a file path. The desktop entry also advertises supported file types for the file manager’s **Open With** menu and offers **New Window** where the launcher exposes desktop actions. With `./install.sh /absolute/prefix`, add that prefix’s `share` directory to `XDG_DATA_DIRS` for launcher discovery.
+
+**Update in place.** Save your work, quit Shaypr, and rerun `./install.sh` from the updated checkout with the same prefix. Keep the [build cache](BUILDING.md#install-shaypr-on-linux) so the installer can reuse compiled dependencies even if you move or clone the checkout again. Your notebooks and settings stay in place. A first build, a cleared cache or a changed Rust toolchain can take longer.
 
 On Arch, run `makepkg -si` from the checkout root using the included [PKGBUILD](PKGBUILD). To build first and install later, run `makepkg`, then install the resulting archive. Use the exact filename reported by the build.
 
@@ -31,7 +38,7 @@ On Arch, run `makepkg -si` from the checkout root using the included [PKGBUILD](
 sudo pacman -U ./shaypr-0.14.2-2-x86_64.pkg.tar.zst
 ```
 
-The checkout recipe builds your current sources. The public release page showed no releases and the AUR returned no `shaypr` entry when checked on 9 December 2026. A hosted signed pacman repository could not be verified. [GitHub releases](https://github.com/alon3wolfus/shaypr/releases) · [AUR package lookup](https://aur.archlinux.org/rpc/v5/info/shaypr)
+The checkout recipe builds your current sources. On 12 December 2026, [GitHub releases](https://github.com/alon3wolfus/shaypr/releases) listed no downloads and the [AUR package lookup](https://aur.archlinux.org/rpc/v5/info/shaypr) returned no `shaypr` entry. A hosted signed pacman repository could not be verified.
 
 ## Set up your writing hand
 
@@ -49,7 +56,9 @@ The checkout recipe builds your current sources. The public release page showed 
 
 ## Create a notebook and choose a layout
 
-In the library, choose **New Notebook**. From the editor, choose **New Notebook…** in the main menu or press **Ctrl+T**. **Quick Note** (**Ctrl+Shift+N**) and **New Tab** in Tab Overview also open the chooser. Choose a layout and select **Create Notebook**. Use **Save** to name the new draft.
+In the library, choose **New Notebook**. From the editor, choose **New Notebook…** in the main menu or press **Ctrl+T**. **Quick Note** (**Ctrl+Shift+N**) and **New Tab** in Tab Overview also open the chooser.
+
+Choose a layout and select **Create Notebook**. With a layout focused, use the arrow keys to select a card and press **Enter** to create the notebook. Use **Save** to name the new draft. For another sheet in this notebook, choose **Add Page** below the page list. It takes you straight to the blank sheet.
 
 | Layout | How it behaves |
 | --- | --- |
@@ -60,11 +69,13 @@ In the library, choose **New Notebook**. From the editor, choose **New Notebook�
 
 ![New notebook layout in Shaypr](docs/screenshots/new-notebook-layout.png)
 
-*Open New Notebook from the library and compare the four illustrated layouts.*
+*The blue outline and filled circle show the chosen layout. Here, Vertical scroll will give you a sheet that grows downward.*
 
 ## Write and draw
 
-The top bar returns to the library, toggles the sidebar, exposes attachments for the current notebook, and saves it. Use **Write** to ink and **Navigate** to move around with touch. The canvas menu (**F9**) has independent controls for **Draw With Touch Input**, **Allow Multitouch**, **Block Pinch to Zoom**, and **Pen Sounds**. Try panning and pinching in Navigate with the relevant gesture settings enabled.
+Use the top bar to return to the library, toggle the sidebar, open attachments, or save. When the editor is narrow, the palette, writing mode, tool mode and Settings move to the line below the title. Use **Write** to ink and **Navigate** to move around with touch. The canvas menu (**F9**) has independent controls for **Draw With Touch Input**, **Allow Multitouch**, **Block Pinch to Zoom**, and **Pen Sounds**. Try panning and pinching in Navigate with the relevant gesture settings enabled.
+
+**Navigate while writing.** In Write mode, place two fingers close together on the canvas before either starts drawing. Drag together to pan or spread and pinch to zoom. Lift both fingers before writing again. **Block Pinch to Zoom** still allows panning. The two touches must start within 180 ms and within 60% of the calibrated tip-to-palm distance (75 screen pixels before calibration). Wider contacts keep the usual palm rejection or multitouch drawing behavior.
 
 In **Simple**, choose **Pen**, **Marker** (highlighter), or **Erase**. Use the six quick color swatches for ink. Open **Size** and pick a preset for the active tool. In the canvas menu, choose **Pen Dock Position** to use **Opposite Writing Hand** (automatic placement), **Bottom Center**, **Top Left**, or **Top Right**. **Palette** shows or hides the dock. Use **Undo** and **Redo**, or **Ctrl+Z** and **Ctrl+Shift+Z**, to step through edits.
 
@@ -76,7 +87,11 @@ In **Simple**, choose **Pen**, **Marker** (highlighter), or **Erase**. Use the s
 
 *Open Page and view or press F9 for touch options, pen dock placement, and paper shortcuts.*
 
-In **Advanced**, choose a tool and explicitly open **Options**. Use the stroke and fill color controls where available, and the width control for the active drawing style.
+In **Advanced**, choose a tool and explicitly open **Options**. Use the stroke and fill color controls where available, and the width control for the active drawing style. With a top dock, the color strip moves to the bottom so you can reach both.
+
+![Advanced Brush Options with a top-left dock and bottom color strip](docs/screenshots/top-dock.png)
+
+*Choose Top Left in Pen Dock Position, switch to Advanced, then choose Brush and Options. The width presets appear beside the paper.*
 
 | Tool | How to use its options |
 | --- | --- |
@@ -131,13 +146,13 @@ In **Advanced**, choose a tool and explicitly open **Options**. Use the stroke a
 
 *Open Vertical-Space Tool Configuration to limit movement by page borders.*
 
-For freehand shape snapping, turn on **Hold to Snap Shapes** in the canvas menu. Draw a line, circle, oval, rectangle, triangle, or arrow with the pen, then pause with the tip still down. Adjust the preview before lifting to commit it. Close rectangles and triangles near the start. For an arrow, trace the shaft and both sides of the head in one stroke. Use Undo if the result needs replacing.
+For freehand shape snapping, turn on **Hold to Snap Shapes** in the canvas menu. Draw a line, circle, oval, rectangle, triangle, or arrow with the pen, then pause with the tip still down. Adjust the preview before lifting to commit it. Close rectangles and triangles near the start. For an arrow, draw toward the tip, draw back along one wing, retrace to the tip and draw the other wing without lifting. Pause for about 0.4 seconds. Recognition is automatic. For a specific geometric shape, use **Shaper** instead. Use Undo if the result needs replacing.
 
 ### Format text, add checklists, and lay out tables
 
-With **Typewriter** active, select text and choose **Text → Title**, **Heading**, or **Body**. Use the formatting buttons for bold, italic, underline, strikethrough, and left, center, right, or fill alignment. Ctrl+B, Ctrl+I, and Ctrl+U apply the corresponding emphasis.
+With **Typewriter** active, click where the first line should start and type. Click elsewhere to start another block, or press Escape to finish editing. To format the block, select text and choose **Text → Title**, **Heading**, or **Body**. Use the formatting buttons for bold, italic, underline, strikethrough, and left, center, right, or fill alignment. Ctrl+B, Ctrl+I, and Ctrl+U apply the corresponding emphasis.
 
-- At the beginning of a line, choose **Text → Insert Checklist Box**. Put the cursor on that line and choose **Toggle Current Checklist Item** to change its state.
+- At the beginning of a line, choose **Text → Insert Checklist Box** and type the task. Press Enter and insert another box for the next item. Put the cursor on that line and choose **Toggle Current Checklist Item** to change its state.
 - To fold a section, keep its heading on the first line of one text block and its body on subsequent lines. Choose **Fold or Unfold Text Below First Line**. Repeat to restore the stored body. Markdown export includes the folded text.
 - Choose **Text → Insert Table…**. Type one row per line and separate cells with tabs, or paste a spreadsheet range. Leave the field blank for a 2 × 2 grid. The dialog accepts up to 12 rows, 12 columns, and 120 characters per cell. Choose **Insert Table**. Click a cell with Typewriter to edit its text. Save the notebook to retain the table and formatting.
 
@@ -153,7 +168,7 @@ With **Typewriter** active, select text and choose **Text → Title**, **Heading
 
 Open **Notebook Library** from the editor or press **Ctrl+Shift+L**. **Return to Editor** resumes the desk. **New Notebook** opens the layout chooser. **Open File…** opens an existing document from the library.
 
-Use **Choose Library Folder…** from the folder menu to set the starting directory. Click a folder card to descend and **Up One Folder** to ascend. The folder menu also has **Refresh Folder**, **Go to Library Root**, and **Copy Folder Path**. Cards show titles, modification dates, and previews of saved ink or typed text. The current notebook is marked. To pin a note, select it in the editor’s workspace browser and use **Pin or unpin selected note**. Back in the library, use **Pinned** and **Recent** in the left rail to narrow the view. Open a card to work on the original notebook.
+Use **Choose Library Folder…** from the folder menu to set the starting directory. Click a folder card to descend and **Up One Folder** to ascend. The folder menu also has **Refresh Folder**, **Go to Library Root**, and **Copy Folder Path**. Cards show titles, modification dates, and previews of saved ink or typed text. The current notebook is marked. To pin a note, select it in the editor’s workspace browser and use **Pin or unpin selected note**. Back in the library, use **Pinned** and **Recent** to narrow the view. These controls move above the cards in a narrow window. Open a card to work on the original notebook.
 
 ![Library in Shaypr](docs/screenshots/library.png)
 
@@ -178,7 +193,7 @@ Enter comma-separated tags in a notebook card’s tag field and press Enter to s
 | `has:photo`, `has:vector` | Notes containing bitmap or vector image content |
 | `has:pdf`, `has:audio`, `has:web` | Notes with the corresponding links |
 
-Use **Filters** to add or remove common terms. Enter a query and choose **Save Search**, select it again from the saved-search list, or choose **Remove Saved Search**. In the editor workspace browser, search a term in **Search notes and PDFs** and open the PDF result to jump to the matching page of a selectable-text PDF.
+Use **Filters** to add or remove common terms. Enter a query and choose **Save Search**, select it again from the saved-search list, or choose **Remove Saved Search**. In a narrow window, use **+** and **−** beside the saved-search list. In the editor workspace browser, search a term in **Search notes and PDFs** and open the PDF result to jump to the matching page of a selectable-text PDF.
 
 ![Library filters in Shaypr](docs/screenshots/library-filters.png)
 
@@ -190,11 +205,23 @@ Use **Filters** to add or remove common terms. Enter a query and choose **Save S
 
 ### Tabs, sidebar, and pages
 
-Use **Ctrl+T** to create a notebook in a new tab and **Ctrl+W** to close the active one. Open **Tab Overview** with **Ctrl+Shift+O** to find and switch between open notebooks. Rearrange tabs by dragging them or by using their context menu. Save or discard changes when prompted on close, or cancel to keep editing.
+Use **Ctrl+T** to create a notebook in a new tab and **Ctrl+W** to close the active one. Open **Tab Overview** with **Ctrl+Shift+O** to find and switch between open notebooks. Rearrange tabs by dragging them or by using their context menu. When closing a draft, check the suggested filename and folder. **Save** uses your setup folder if it is available, then the workspace folder as a fallback. Shaypr numbers untitled drafts to avoid replacing a file with the same name. Choose **Cancel** to keep editing. **Discard** drops unsaved changes. When quitting with multiple drafts, check the ones to keep before choosing **Save**.
 
-The editor’s collapsible sidebar includes the workspace file browser. Add a workspace for a folder, set its name, icon, and color, and reorder or switch workspace shortcuts, and use the workspace and file menus to open a folder in the file manager, create a folder, open files with the system default app, rename, duplicate, or move files to Trash. Removing a workspace shortcut leaves its files on disk. Choose **Title**, **Recently edited**, or **Recently created** in **Sort notes**. Use **Recent Notes** to reopen a recently used file and **Search notes and PDFs** for workspace search.
+To keep a folder close at hand, open the editor sidebar and choose **Add Workspace** at the lower left. Use **Directory** to choose the folder, then set its name, icon and color. Choose **Apply** to add the shortcut or **Cancel** to leave the list unchanged.
 
-Use **Pages** in the bottom bar or the page rail beside the canvas to jump to a page. Imported page titles appear here, with a save button for embedded OneNote files below their page. In **Fixed Size**, use **Add Page** under the page list or press **Ctrl+Shift+A** to append a sheet and jump to it. **Add Page** in a growing layout explains how to switch to separate pages. Use **Remove Page** in the canvas menu to remove the last fixed-size page. Use **Resize Document to Fit Content** where available. **Return to Origin Page** returns to the start of the canvas. The bottom bar has **Zoom Out**, **Zoom In**, **Fit Width**, and **Toggle Focus Mode**. Reset zoom in the canvas menu or with **Ctrl+0**. With a mouse, hold Alt and drag to pan, use Ctrl+scroll to zoom, or hold Alt+Shift and drag to zoom.
+![Add Workspace with the Wetlands folder selected](docs/screenshots/add-workspace.png)
+
+*Use the pencil to edit the selected workspace or the arrows to move it up or down. The trash button asks for confirmation and removes only the shortcut. The folder and files stay on disk.*
+
+Use the workspace and file menus to open a folder in the file manager, create a folder, open files with the system default app, rename, duplicate, or move files to Trash. Choose **Title**, **Recently edited**, or **Recently created** in **Sort notes**. Use **Recent Notes** to reopen a recently used file and **Search notes and PDFs** for workspace search.
+
+**Add a sheet.** Open the sidebar and choose **Add Page** directly under the list. The new sheet is selected and the list scrolls to it. In a narrow window, open **Pages** at the bottom and choose **Add Page**. The adjacent page-plus icon, the canvas menu (**F9**), and **Ctrl+Shift+A** do the same thing. Blank sheets survive saving, reopening, and PDF export.
+
+**Find a page.** Select a row in the sidebar or the bottom **Pages** menu. Imported OneNote page titles appear here, with a save button for each embedded file. Growing layouts show occupied sheets and explicitly added sheets. Adding one starts a blank sheet below the lowest occupied row and keeps your current layout.
+
+**Trim fixed-size paper.** **Remove Page** (**Ctrl+Shift+R**) removes the last sheet and its contents. The command is disabled on the only remaining sheet. **Resize Document to Fit Content** trims unused trailing sheets. Changing paper size or orientation leaves ink in place. Shorter paper can add sheets to fit the ink. Restoring the previous size drops the extra sheets once they are empty. Sheets you add with **Add Page** stay in the notebook.
+
+**Move around.** Use **Return to Origin Page** in the canvas menu to return to the start. The bottom bar offers **Zoom Out**, **Zoom In**, **Fit Width**, and **Toggle Focus Mode**. Reset zoom in the canvas menu or with **Ctrl+0**. With a mouse, hold Alt and drag to pan, use Ctrl+scroll to zoom, or hold Alt+Shift and drag to zoom.
 
 ![Tab overview in Shaypr](docs/screenshots/tab-overview.png)
 
@@ -206,21 +233,21 @@ Use **Pages** in the bottom bar or the page rail beside the canvas to jump to a 
 
 ![Sidebar pages in Shaypr](docs/screenshots/sidebar-pages.png)
 
-*Open the sidebar for the workspace browser, the page list, and Add Page.*
+*Open the sidebar and select a page. Here the list has scrolled to Page 15 and Add Page stays in reach below it.*
 
 ![Pages in Shaypr](docs/screenshots/pages.png)
 
 *Open Pages from the bottom bar to jump to an existing page or append a sheet.*
 
-![Growing layout pages in Shaypr](docs/screenshots/growing-layout-pages.png)
+![Page 2 selected above the Add Page button on Infinite canvas](docs/screenshots/growing-layout-pages.png)
 
-*In a growing layout, Add Page shows where to set Fixed Size.*
+*Open the sidebar and click Add Page beneath the last row. Page 2 is selected here, with a checklist added using Typewriter.*
 
 ### Choose paper and layout
 
-Use **Plain Paper**, **Ruled Paper**, or **Switch Portrait / Landscape** in the canvas menu for quick changes. Plain and ruled paper preserve the current document layout. In **Settings → Page Format**, pick A6–A2, US letter, US legal, or Custom. Set orientation, dimensions, units, and DPI, then select **Apply** or **Revert**. Use the preset buttons to store or restore your preferred page format.
+Use **Plain Paper**, **Ruled Paper**, or **Switch Portrait / Landscape** in the canvas menu for quick changes. Plain and ruled paper preserve the current document layout. In **Settings → Page Format**, pick A6–A2, US letter, US legal, or Custom. Set orientation, dimensions, units, and DPI, then select **Apply** or **Revert**. Choose **Save as Preset** to store the format or **Restore From Preset** to reuse it.
 
-In **Settings → Document**, choose **Fixed Size** for discrete pages, **Continuous Vertical** for a growing vertical strip, **Semi Infinite** for expansion to the right and down, or **Infinite** for expansion in every direction. Set paper color, border visibility and color, pattern color and spacing, and an origin indicator. Patterns include None, Lines, Grid, Dots, Isometric Grid, and Isometric Dots. Invert paper and pattern brightness or save and restore a document preset. For facing-page PDF spreads, choose **Book — Facing Pages** during PDF import.
+In **Settings → Document**, choose **Fixed Size** for discrete pages, **Continuous Vertical** for a growing vertical strip, **Semi Infinite** for expansion to the right and down, or **Infinite** for expansion in every direction. Set paper color, border visibility and color, pattern color and spacing, and an origin indicator. Patterns include None, Lines, Grid, Dots, Isometric Grid, and Isometric Dots. Invert paper and pattern brightness, or use **Save as Preset** and **Restore From Preset** for the document settings. For facing-page PDF spreads, choose **Book — Facing Pages** during PDF import.
 
 ![Settings page format in Shaypr](docs/screenshots/settings-page-format.png)
 
@@ -252,13 +279,23 @@ Save the note first. On its library card choose **Links & Files**, or open the p
 
 *Use the plus beside a linked image, then move or resize its inserted preview with Selector.*
 
-Choose **Record Audio…**, name the new WAV file, and record from the system’s default input. Choose **Stop and Save** or close the recorder window to finish. Open the recording from **Links & Files** to play it. Check that FFmpeg and a working default audio input are available if recording fails.
+Choose **Record Audio…**. If the microphone chooser appears, pick the input you want and select **Continue**. Choose an unused WAV filename, speak, then choose **Stop and Save**. In **Links & Files**, click the recording name to play or pause inline. Closing the popover pauses playback.
 
-From the editor’s main menu, choose **Scan Document Photo…** and open a photo of a document. Mark top-left, top-right, bottom-right, and bottom-left, in order. Use **Reset Corners** to recover from crossed or misplaced corners. Choose **Insert Scan** to put a perspective-corrected rectangular image into the notebook. Undo removes the insertion.
+Recording needs FFmpeg and PulseAudio or PipeWire Pulse. Install `pactl` for the microphone list. If Shaypr detects silence, it warns you and leaves the WAV on disk without linking it. Check the input meter and mute switch in your system sound settings, then retry with a different filename.
+
+![Choose a microphone in Shaypr](docs/screenshots/microphone.png)
+
+*Select the microphone that responds to your voice. A single detected microphone is preselected.*
 
 ![Audio save in Shaypr](docs/screenshots/audio-save.png)
 
 *Choose Record Audio and name the WAV file before capture starts.*
+
+![Playback inside Links and Files](docs/screenshots/audio-inline.png)
+
+*Click the WAV name. While the audio plays, use Pause, drag the position slider or adjust the volume below the filename.*
+
+From the editor’s main menu, choose **Scan Document Photo…** and open a photo of a document. Mark top-left, top-right, bottom-right, and bottom-left, in order. Use **Reset Corners** to recover from crossed or misplaced corners. Choose **Insert Scan** to put a perspective-corrected rectangular image into the notebook. Undo removes the insertion.
 
 ![Scan corners in Shaypr](docs/screenshots/scan-corners.png)
 
@@ -278,7 +315,7 @@ Use **Open** (**Ctrl+O**) for native notebooks and supported files. **Import Fil
 | **Markdown and plain text** | Open or import `.md`, `.markdown`, or `.txt`. Markdown syntax appears as editable source text. Use Typewriter to edit the imported text and save a native copy. |
 | **Images** | Open or import SVG, PNG, or JPEG. Use Selector to resize and position the image on the canvas. Use regular image import for an existing image and Scan Document Photo when perspective needs correction. |
 | **Xournal++** `.xopp` | Choose the file and set import DPI. Use native Save As after checking the pages. For Xournal++ files with referenced PDF backgrounds, keep the original PDF with the files you share. |
-| **PDF** | Choose the page range, layout, page width, and Vector or Bitmap in the import dialog. Use bitmap scale factor to control resolution. Enable Adjust Document to adapt the layout to the PDF. Enter the password if prompted. Annotate the imported pages with the writing tools and save a native copy. |
+| **PDF** | Unlock the file if prompted. Choose the page range, layout, and **Vector** or **Bitmap**. Bitmap scale controls resolution. On an untouched canvas, **Adjust Document** starts enabled. Leave it on for one sheet per PDF page in a vertical layout. Turn it off to set the width as a percentage of your current paper and insert movable pages. **Book — Facing Pages** places pairs on an infinite canvas. Select **Import**, annotate, then save a native copy. |
 
 ![Main menu in Shaypr](docs/screenshots/main-menu.png)
 
@@ -328,6 +365,31 @@ Document, page, and selection export offer **With Background**, **With Pattern**
 
 *Choose the same original PDF used for import to preserve its text and apply the ink.*
 
+## Use the command line
+
+Use `shaypr-cli` from your installation’s `bin` directory. If that directory is outside your `PATH`, use `~/.local/bin/shaypr-cli` with the default install. For a Cargo workspace build, use `target/debug/rnote-cli`. Run `--help` after any command to see its options. Use new filenames for creation and import.
+
+```bash
+shaypr-cli create blank.rnote
+shaypr-cli import --input-file lecture.xopp lecture.rnote
+shaypr-cli test blank.rnote lecture.rnote journal.rnote
+shaypr-cli thumbnail --size 180 journal.rnote cover.png
+```
+
+The first two commands create native notes. The CLI importer accepts Xournal++ files and supports `--xopp-dpi`. Use the desktop app for the other import formats. The last two commands check native files and render a PNG preview of a saved notebook.
+
+For a notebook called `journal.rnote` with ink in its upper-left corner, try the following exports.
+
+```bash
+mkdir -p pages
+shaypr-cli export doc -o journal.pdf journal.rnote
+shaypr-cli export doc-pages --output-dir pages --export-format png journal.rnote
+shaypr-cli export selection -o all.svg journal.rnote all
+shaypr-cli export selection -o area.png journal.rnote rect 0 0 500 500
+```
+
+These produce a whole PDF, one PNG per page, an SVG of all strokes, and an image of selected strokes in a rectangle. The four numbers give the left edge, top edge, width, and height in document coordinates. Use `--output-format` for batch document or selection exports and `--on-conflict skip`, `suffix`, or `overwrite` to control existing outputs. Use `--no-background`, `--no-pattern`, or `--optimize-printing` as needed.
+
 ## Settings and shortcuts
 
 Open **Settings** from the main menu or the library. **General** controls autosave and its interval, scrollbars, e-paper mode, inertial touch scrolling, regular cursor, drawing cursor visibility, and drawing cursor shape. **Page Format** and **Document** configure the paper. **Button Shortcuts** assigns tool actions to the two stylus buttons, mouse secondary button, touch two-finger long press, Ctrl+Space, and four drawing-pad buttons. Choose a tool and the available switching behavior for the input you want to map.
@@ -350,6 +412,9 @@ Open **Keyboard Shortcuts** in the main menu or press **Ctrl+?** for the full li
 | Open / Import / Save / Save As / Print | Ctrl+O / Ctrl+Shift+I / Ctrl+S / Ctrl+Shift+S / Ctrl+P |
 | New notebook / Close tab / Tab Overview | Ctrl+T / Ctrl+W / Ctrl+Shift+O |
 | Undo / Redo | Ctrl+Z / Ctrl+Shift+Z |
+| Copy / Cut / Paste | Ctrl+C / Ctrl+X / Ctrl+V |
+| Bold / Italic / Underline | Ctrl+B / Ctrl+I / Ctrl+U |
+| Clear Document with confirmation | Ctrl+L |
 | Brush / Shaper / Typewriter / Eraser / Selector / Tools | Ctrl+1 through Ctrl+6 |
 | Add page / Remove page / Snap Positions | Ctrl+Shift+A / Ctrl+Shift+R / Ctrl+Shift+P |
 | Zoom in / out / reset | Ctrl++ / Ctrl+− / Ctrl+0 |
@@ -362,6 +427,8 @@ Open **Keyboard Shortcuts** in the main menu or press **Ctrl+?** for the full li
 
 ## Verification and credits
 
-[Software checks on 8 December 2026](tests.md#software-checks-on-8-december-2026) record the workspace tests, 180-pixel thumbnail timings, native save/reopen, real OneNote cases, and document import checks. The screenshots use synthetic local notes. Refer to the recorded checks for OneNote import results. The [11 December software checks](tests.md#software-checks-on-11-december-2026) cover the current workspace and installer configuration. Physical palm calibration and rejection, multitouch and edge handling, hold-to-snap, and live microphone capture remain in the [device checklist](tests.md#device-checks).
+Use the [feature acceptance checklist](test.md) for a full test pass.
+
+[Software checks on 8 December 2026](tests.md#software-checks-on-8-december-2026) record the workspace tests, 180-pixel thumbnail timings, native save/reopen, real OneNote cases, and document import checks. The screenshots use synthetic local notes. Refer to the recorded checks for OneNote import results. The [12 December software checks](tests.md#software-checks-on-12-december-2026) cover page creation, desktop workflows, and exports. The [13 December checks](tests.md#software-checks-on-13-december-2026) cover close-touch navigation, shape fitting and virtual audio. See the [device checklist](tests.md#device-checks) for Latitude results and the new gesture, shape and microphone checks.
 
 Shaypr builds on [Rnote](https://github.com/flxzt/rnote) by Felix Zwettler and its contributors. See [upstream credits](UPSTREAM.md), [authors](AUTHORS), [license](LICENSE), and the [Shaypr icon rationale](design/icons/README.md).

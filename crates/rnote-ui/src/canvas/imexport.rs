@@ -2,8 +2,7 @@
 use super::RnCanvas;
 use crate::RnAppWindow;
 use futures::channel::oneshot;
-use gtk4::{gio, prelude::*};
-use rnote_compose::ext::Vector2Ext;
+use gtk4::{gio, prelude::*, subclass::prelude::ObjectSubclassIsExt};
 use rnote_engine::WidgetFlags;
 use rnote_engine::engine::export::{DocExportPrefs, DocPagesExportPrefs, SelectionExportPrefs};
 use rnote_engine::engine::{EngineSnapshot, StrokeContent};
@@ -133,7 +132,7 @@ impl RnCanvas {
     /// `target_pos` is in coordinate space of the doc.
     pub(crate) async fn load_in_pdf_bytes(
         &self,
-        appwindow: &RnAppWindow,
+        prefs: rnote_engine::engine::import::PdfImportPrefs,
         bytes: Vec<u8>,
         target_pos: Option<na::Vector2<f64>>,
         page_range: Option<Range<usize>>,
@@ -143,14 +142,10 @@ impl RnCanvas {
         use rnote_engine::document::Layout;
         use rnote_engine::engine::import::PdfImportPageSpacing;
 
-        let (adjust_document, facing) = {
-            let config = appwindow.engine_config().read();
-            let prefs = &config.import_prefs.pdf_import_prefs;
-            (prefs.adjust_document, matches!(prefs.page_spacing, PdfImportPageSpacing::FacingPages))
-        };
+        let facing = matches!(prefs.page_spacing, PdfImportPageSpacing::FacingPages);
         let strokes_receiver = self
             .engine_mut()
-            .generate_pdf_pages_from_bytes(bytes, pos, page_range, password);
+            .generate_pdf_pages_with_prefs(bytes, pos, page_range, password, prefs);
         let strokes = strokes_receiver.await??;
         let mut engine = self.engine_mut();
         let mut widget_flags = if facing && !strokes.is_empty() {
@@ -158,7 +153,7 @@ impl RnCanvas {
         } else {
             WidgetFlags::default()
         };
-        widget_flags |= engine.import_generated_content(strokes, adjust_document && !facing);
+        widget_flags |= engine.import_generated_content(strokes, prefs.adjust_document && !facing);
         drop(engine);
 
         self.emit_handle_widget_flags(widget_flags);
@@ -226,6 +221,7 @@ impl RnCanvas {
             debug!("Returning early, saving file is already in progress");
             return Ok(false);
         }
+        self.imp().edited_during_save.set(false);
         self.set_save_in_progress(true);
         debug!("Saving file is now in progress");
 
@@ -274,7 +270,10 @@ impl RnCanvas {
             // first time or saving as another filename, until the subsequent save at least.
             self.set_output_file_expect_write(false);
         }
-        self.set_unsaved_changes(false);
+        // Changes made after the snapshot need another save.
+        if !self.imp().edited_during_save.get() {
+            self.set_unsaved_changes(false);
+        }
         self.set_save_in_progress(false);
 
         Ok(true)
@@ -369,21 +368,10 @@ impl RnCanvas {
         Ok(())
     }
 
-    fn determine_stroke_import_pos(
+    pub(crate) fn determine_stroke_import_pos(
         &self,
         target_pos: Option<na::Vector2<f64>>,
     ) -> na::Vector2<f64> {
-        target_pos.unwrap_or_else(|| {
-            self.engine_ref()
-                .camera
-                .transform()
-                .inverse()
-                .transform_point(&na::Point2::from(Stroke::IMPORT_OFFSET_DEFAULT))
-                .coords
-                .maxs(&na::vector![
-                    self.engine_ref().document.x,
-                    self.engine_ref().document.y
-                ])
-        })
+        target_pos.unwrap_or_else(|| self.engine_ref().default_import_pos())
     }
 }

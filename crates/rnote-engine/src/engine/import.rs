@@ -12,6 +12,7 @@ use crate::{Engine, WidgetFlags};
 use futures::channel::oneshot;
 use rnote_compose::ext::Vector2Ext;
 use rnote_compose::shapes::Shapeable;
+use rnote_compose::transform::Transformable;
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
 use std::time::Instant;
@@ -83,6 +84,57 @@ impl FacingPages {
 #[cfg(test)]
 mod layout_tests {
     use super::FacingPages;
+
+    #[test]
+    fn adjusted_pdf_places_mixed_sizes_on_separate_sheets() {
+        use super::{PdfImportPagesType, PdfImportPrefs};
+        use crate::Engine;
+        use futures::executor::block_on;
+        use rnote_compose::shapes::Shapeable;
+
+        let pdf = cairo::PdfSurface::for_stream(200.0, 100.0, Vec::<u8>::new()).unwrap();
+        let context = cairo::Context::new(&pdf).unwrap();
+        for height in [100.0, 280.0, 140.0] {
+            pdf.set_size(200.0, height).unwrap();
+            context.show_page().unwrap();
+        }
+        drop(context);
+        let bytes = pdf
+            .finish_output_stream()
+            .unwrap()
+            .downcast::<Vec<u8>>()
+            .unwrap();
+        for pages_type in [PdfImportPagesType::Vector, PdfImportPagesType::Bitmap] {
+            let mut engine = Engine::default();
+            let prefs = PdfImportPrefs {
+                pages_type,
+                adjust_document: true,
+                bitmap_scalefactor: 0.25,
+                ..Default::default()
+            };
+            let pages = block_on(engine.generate_pdf_pages_with_prefs(
+                bytes.to_vec(),
+                na::vector![25.0, 90.0],
+                None,
+                None,
+                prefs,
+            ))
+            .unwrap()
+            .unwrap();
+            let _ = engine.import_generated_content(pages, true);
+            assert_eq!(engine.document.fixed_page_count(), Some(3));
+            let height = engine.document.config.format.height();
+            let strokes = engine
+                .store
+                .get_strokes_arc(&engine.store.stroke_keys_as_rendered());
+            assert_eq!(strokes.len(), 3);
+            for (i, stroke) in strokes.iter().enumerate() {
+                let y = i as f64 * height;
+                assert!((stroke.bounds().mins.y - y).abs() < 0.001);
+                assert!(stroke.bounds().maxs.y <= y + height + 0.001);
+            }
+        }
+    }
 
     #[test]
     fn facing_pages_use_left_width_and_tallest_page_in_each_pair() {
@@ -264,17 +316,24 @@ impl Engine {
         page_range: Option<Range<usize>>,
         password: Option<String>,
     ) -> oneshot::Receiver<anyhow::Result<Vec<(Stroke, Option<StrokeLayer>)>>> {
+        let prefs = self.config.read().import_prefs.pdf_import_prefs;
+        self.generate_pdf_pages_with_prefs(bytes, insert_pos, page_range, password, prefs)
+    }
+
+    /// Use a copy of the options confirmed for this import, independent of other tabs.
+    #[allow(clippy::type_complexity)]
+    pub fn generate_pdf_pages_with_prefs(
+        &self,
+        bytes: Vec<u8>,
+        insert_pos: na::Vector2<f64>,
+        page_range: Option<Range<usize>>,
+        password: Option<String>,
+        pdf_import_prefs: PdfImportPrefs,
+    ) -> oneshot::Receiver<anyhow::Result<Vec<(Stroke, Option<StrokeLayer>)>>> {
         let (oneshot_sender, oneshot_receiver) =
             oneshot::channel::<anyhow::Result<Vec<(Stroke, Option<StrokeLayer>)>>>();
-        let pdf_import_prefs = self.config.read().import_prefs.pdf_import_prefs;
         let format = self.document.config.format;
-        let insert_pos = if self
-            .config
-            .read()
-            .import_prefs
-            .pdf_import_prefs
-            .adjust_document
-        {
+        let insert_pos = if pdf_import_prefs.adjust_document {
             na::Vector2::<f64>::zeros()
         } else {
             insert_pos
@@ -339,13 +398,14 @@ impl Engine {
     /// Import the generated strokes into the store.
     pub fn import_generated_content(
         &mut self,
-        strokes: Vec<(Stroke, Option<StrokeLayer>)>,
+        mut strokes: Vec<(Stroke, Option<StrokeLayer>)>,
         adjust_document: bool,
     ) -> WidgetFlags {
         let mut widget_flags = WidgetFlags::default();
         if strokes.is_empty() {
             return widget_flags;
         }
+        let mut minimum_pages = self.document.fixed_page_count().unwrap_or(1);
         let select = !adjust_document;
 
         // we need to always deselect all strokes. Even tough changing the pen style deselects too, it does only when
@@ -362,9 +422,22 @@ impl Engine {
                 .iter()
                 .map(|(stroke, _)| stroke.bounds().extents())
                 .fold(na::Vector2::<f64>::zeros(), |acc, x| acc.maxs(&x));
-            self.document.config.format.set_width(max_size[0]);
-            self.document.config.format.set_height(max_size[1]);
-            widget_flags |= self.set_doc_layout(Layout::FixedSize) | self.doc_resize_autoexpand()
+            // Each page gets one sheet even when the PDF mixes page sizes.
+            widget_flags |= self.set_doc_layout(Layout::FixedSize);
+            let mut format = self.document.config.format;
+            format.set_width(max_size.x);
+            format.set_height(max_size.y);
+            widget_flags |= self.set_doc_format(format);
+            self.document.pages_before_reformat = None;
+            minimum_pages = self
+                .document
+                .fixed_page_count()
+                .unwrap_or(1)
+                .max(strokes.len());
+            for (index, (stroke, _)) in strokes.iter_mut().enumerate() {
+                let offset = index as f64 * format.height() - stroke.bounds().mins.y;
+                stroke.translate(na::vector![0.0, offset]);
+            }
         }
 
         let inserted = strokes
@@ -373,7 +446,7 @@ impl Engine {
             .collect::<Vec<StrokeKey>>();
 
         // resize after the strokes are inserted, but before they are set selected
-        widget_flags |= self.doc_resize_to_fit_content();
+        widget_flags |= self.resize_to_include_content(minimum_pages);
         if select {
             self.store.set_selected_keys(&inserted, true);
         }
@@ -386,8 +459,34 @@ impl Engine {
         widget_flags
     }
 
+    /// Insert at the visible top left without landing in the initial overshoot
+    /// outside the paper. Panning into negative space on an infinite canvas
+    /// still allows inserting there.
+    pub fn default_import_pos(&self) -> na::Vector2<f64> {
+        let center = self.camera.viewport().center();
+        let min = na::vector![
+            if center.x >= 0.0 {
+                0.0
+            } else {
+                self.document.x
+            },
+            if center.y >= 0.0 {
+                0.0
+            } else {
+                self.document.y
+            },
+        ];
+        self.camera
+            .transform()
+            .inverse()
+            .transform_point(&na::Point2::from(Stroke::IMPORT_OFFSET_DEFAULT))
+            .coords
+            .maxs(&min)
+    }
+
     /// Insert text.
     pub fn insert_text(&mut self, text: String, pos: Option<na::Vector2<f64>>) -> WidgetFlags {
+        let pos = pos.unwrap_or_else(|| self.default_import_pos());
         let mut widget_flags = WidgetFlags::default();
 
         // we need to always deselect all strokes. Even tough changing the pen style deselects too, but only when the pen is actually changed.

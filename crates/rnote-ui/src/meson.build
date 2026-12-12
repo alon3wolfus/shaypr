@@ -27,13 +27,14 @@ configure_file(
     configuration: global_conf,
 )
 
-# Copy the config.rs output to the source directory
-run_command(
-    'cp',
-    meson.project_build_root() / 'crates' / 'rnote-ui' / 'src' / 'config.rs',
-    meson.project_source_root() / 'crates' / 'rnote-ui' / 'src' / 'config.rs',
-    check: true,
-)
+# Keep Cargo's input timestamp on Meson reconfiguration if the app ID and
+# installed paths have not changed. Touching this file relinks the whole UI.
+fs = import('fs')
+configured = meson.current_build_dir() / 'config.rs'
+generated = meson.current_source_dir() / 'config.rs'
+if not fs.is_file(generated) or fs.hash(configured, 'sha256') != fs.hash(generated, 'sha256')
+    run_command('cp', configured, generated, check: true)
+endif
 
 rnote_ui_sources = files(
     'app/appactions.rs',

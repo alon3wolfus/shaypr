@@ -6,6 +6,74 @@ use gettextrs::gettext;
 use gtk4::{gio, glib, glib::clone};
 use rnote_compose::SplitOrder;
 
+#[derive(Debug, Default)]
+pub(super) struct PageList {
+    rows: gtk4::ListBox,
+    positions: Vec<na::Vector2<f64>>,
+    // The list can also contain attachment rows, so page numbers aren't row indices.
+    pages: Vec<adw::ActionRow>,
+}
+
+impl PageList {
+    fn positions(canvas: &RnCanvas) -> Vec<na::Vector2<f64>> {
+        let engine = canvas.engine_ref();
+        let doc = &engine.document;
+        let size = doc.config.format.size();
+        if let Some(count) = doc.fixed_page_count() {
+            (0..count.min(10_000))
+                .map(|index| na::vector![doc.x, doc.y + index as f64 * size.y])
+                .collect()
+        } else {
+            engine
+                .pages_bounds_w_content(SplitOrder::default())
+                .iter()
+                .map(|bounds| bounds.mins.coords)
+                .collect()
+        }
+    }
+
+    fn follow_view(&self, canvas: &RnCanvas) {
+        let engine = canvas.engine_ref();
+        let viewport = engine.camera.viewport();
+        let center = viewport.center().coords;
+        let size = engine.document.config.format.size();
+        let nearest = self
+            .positions
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| {
+                p.x < viewport.maxs.x
+                    && p.y < viewport.maxs.y
+                    && p.x + size.x > viewport.mins.x
+                    && p.y + size.y > viewport.mins.y
+            })
+            .min_by(|(_, a), (_, b)| {
+                let distance = |p: &na::Vector2<f64>| (p + size * 0.5 - center).norm_squared();
+                distance(a).total_cmp(&distance(b))
+            });
+        drop(engine);
+        if let Some((index, _)) = nearest {
+            let row = &self.pages[index];
+            if !row.is_selected() {
+                self.rows.select_row(Some(row));
+                if self.rows.is_mapped() {
+                    Self::reveal_selection(&self.rows);
+                }
+            }
+        } else {
+            self.rows.unselect_all();
+        }
+    }
+
+    fn reveal_selection(rows: &gtk4::ListBox) {
+        if let Some(row) = rows.selected_row()
+            && let Some(viewport) = rows.parent().and_downcast::<gtk4::Viewport>()
+        {
+            viewport.scroll_to(&row, None);
+        }
+    }
+}
+
 impl RnAppWindow {
     pub(super) fn setup_writing_desk(&self) {
         let palette = gio::SimpleAction::new_stateful("show-pen-palette", None, &true.to_variant());
@@ -62,20 +130,83 @@ impl RnAppWindow {
         bar.append(&icon_button("focus-mode-symbolic", &gettext("Toggle Focus Mode"), "win.focus-mode"));
     }
 
+    // Coalesce changes while drawing or panning. Keep the existing widgets and
+    // scroll position unless an edit actually changed the set of pages.
+    pub(super) fn queue_page_list_update(&self, canvas: &RnCanvas, edited: bool) {
+        let imp = self.imp();
+        if !imp.page_rail.is_visible() || self.active_tab_canvas().as_ref() != Some(canvas) {
+            return;
+        }
+        if edited {
+            imp.page_list_dirty.set(true);
+        }
+        if imp.page_list_update_pending.replace(true) {
+            return;
+        }
+        glib::timeout_add_local_once(
+            std::time::Duration::from_millis(160),
+            clone!(
+                #[weak(rename_to = window)]
+                self,
+                move || {
+                    let imp = window.imp();
+                    imp.page_list_update_pending.set(false);
+                    let dirty = imp.page_list_dirty.replace(false);
+                    let Some(canvas) = window.active_tab_canvas() else {
+                        return;
+                    };
+                    let current = imp.page_list.borrow();
+                    let Some(list) = current.as_ref() else { return };
+                    if dirty && list.positions != PageList::positions(&canvas) {
+                        drop(current);
+                        window.refresh_page_rail();
+                    } else {
+                        list.follow_view(&canvas);
+                    }
+                }
+            ),
+        );
+    }
+
     pub(crate) fn refresh_page_rail(&self) {
+        let fixed_count = self
+            .active_tab_canvas()
+            .and_then(|canvas| canvas.engine_ref().document.fixed_page_count());
+        for (name, enabled) in [
+            (
+                "remove-page-from-doc",
+                fixed_count.is_some_and(|count| count > 1),
+            ),
+            ("resize-to-fit-content", fixed_count.is_some()),
+        ] {
+            if let Some(action) = self.lookup_action(name).and_downcast::<gio::SimpleAction>() {
+                action.set_enabled(enabled);
+            }
+        }
+
         let rail = &self.imp().page_rail;
         let split = self.split_view();
         let visible = split.shows_sidebar() && !split.is_collapsed() && !self.focus_mode();
         rail.set_visible(visible);
+        self.imp().page_list.replace(None);
+        self.imp().page_list_dirty.set(false);
+        while let Some(child) = rail.first_child() {
+            rail.remove(&child);
+        }
         if visible {
-            let content = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
             let title = gtk4::Label::new(Some(&gettext("Pages")));
             title.add_css_class("heading");
             title.set_xalign(0.0);
-            content.append(&title);
-            content.append(&self.page_rows());
-            content.append(&self.add_page_button());
-            rail.set_child(Some(&content));
+            rail.append(&title);
+            let list = self.page_list();
+            let scroller = gtk4::ScrolledWindow::builder()
+                .hscrollbar_policy(gtk4::PolicyType::Never)
+                .propagate_natural_height(true)
+                .child(&list.rows)
+                .build();
+            rail.append(&scroller);
+            rail.append(&self.add_page_button());
+            self.imp().page_list.replace(Some(list));
         }
     }
 
@@ -85,7 +216,7 @@ impl RnAppWindow {
             .hscrollbar_policy(gtk4::PolicyType::Never)
             .max_content_height(340)
             .propagate_natural_height(true)
-            .child(&self.page_rows())
+            .child(&self.page_list().rows)
             .build();
         let content = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
         content.set_width_request(240);
@@ -102,7 +233,7 @@ impl RnAppWindow {
 
     fn add_page_button(&self) -> gtk4::Button {
         let button = gtk4::Button::with_label(&gettext("Add Page"));
-        button.set_tooltip_text(Some(&gettext("Add a blank page or learn which layout supports pages")));
+        button.set_tooltip_text(Some(&gettext("Append a blank page and go to it")));
         button.connect_clicked(clone!(#[weak(rename_to = window)] self, move |button| {
             if let Some(popover) = button.ancestor(gtk4::Popover::static_type()).and_downcast::<gtk4::Popover>() {
                 popover.popdown();
@@ -114,98 +245,79 @@ impl RnAppWindow {
 
     pub(super) fn add_notebook_page(&self) {
         let Some(canvas) = self.active_tab_canvas() else { return };
-        let mut engine = canvas.engine_mut();
-        if engine.document.fixed_page_count().is_none() {
-            drop(engine);
-            let dialog = adw::AlertDialog::new(
-                Some(&gettext("This layout grows as you write")),
-                Some(&gettext("Add Page is available in Fixed Size notebooks. For this notebook, choose Fixed Size under Settings → Document → Document Layout if you want separate pages.")),
-            );
-            dialog.add_response("close", &gettext("Close"));
-            dialog.add_response("settings", &gettext("Settings"));
-            dialog.set_close_response("close");
-            dialog.connect_response(Some("settings"), clone!(
-                #[weak(rename_to = window)] self,
-                move |_, _| window.show_settings()
-            ));
-            dialog.present(Some(self));
-            return;
-        }
-        let new_page_y = engine.document.y + engine.document.height;
-        let flags = engine.doc_add_page_fixed_size();
-        drop(engine);
-        if flags.resize {
-            canvas.set_unsaved_changes(true);
-            canvas.set_empty(false);
-            self.handle_widget_flags(flags, &canvas);
-            let x = canvas.engine_ref().camera.viewport().mins.x;
-            Self::jump_to_page(&canvas, na::vector![x, new_page_y]);
-            self.refresh_page_rail();
-        }
+        let (origin, flags) = canvas.engine_mut().append_notebook_page();
+        canvas.set_unsaved_changes(true);
+        canvas.set_empty(false);
+        self.handle_widget_flags(flags, &canvas);
+        Self::jump_to_page(&canvas, origin);
+        self.refresh_page_rail();
     }
 
     fn jump_to_page(canvas: &RnCanvas, position: na::Vector2<f64>) {
         let mut engine = canvas.engine_mut();
         let zoom = engine.camera.total_zoom();
-        let flags = engine.camera_set_offset_expand(position * zoom);
+        let page = engine.document.config.format.size() * zoom;
+        let spare = (engine.camera.size() - page).map(|d| d.max(0.0));
+        let flags = engine.camera_set_offset_expand(position * zoom - spare * 0.5);
         drop(engine);
         canvas.emit_handle_widget_flags(flags);
     }
 
-    fn page_rows(&self) -> gtk4::ListBox {
-        let rows = gtk4::ListBox::new();
+    fn page_list(&self) -> PageList {
+        let mut list = PageList::default();
+        let rows = list.rows.clone();
         rows.set_selection_mode(gtk4::SelectionMode::Single);
         rows.add_css_class("navigation-list");
-        let Some(canvas) = self.active_tab_canvas() else { return rows };
+        // At map time GTK may not have allocated the new rows yet.
+        rows.add_tick_callback(|rows, _| {
+            if rows.height() == 0 {
+                return glib::ControlFlow::Continue;
+            }
+            PageList::reveal_selection(rows);
+            glib::ControlFlow::Break
+        });
+        let Some(canvas) = self.active_tab_canvas() else {
+            return list;
+        };
+        list.positions = PageList::positions(&canvas);
         let engine = canvas.engine_ref();
         let doc = &engine.document;
-        let size = doc.config.format.size();
-        let positions = if let Some(page_count) = doc.fixed_page_count() {
-            (0..page_count.min(10_000))
-                .map(|index| na::vector![doc.x, doc.y + index as f64 * size.y])
-                .collect::<Vec<_>>()
-        } else {
-            engine.pages_bounds_w_content(SplitOrder::default())
-                .iter().map(|bounds| bounds.mins.coords).collect()
-        };
-        let center = engine.camera.viewport().center().coords;
-        let selected = positions.iter().position(|position| {
-            let relative = center - position;
-            relative.x >= 0.0 && relative.x < size.x && relative.y >= 0.0 && relative.y < size.y
-        });
         let titles = doc.imported_page_titles.clone();
         let attachments = doc.embedded_attachments.clone();
         drop(engine);
 
-        for (index, position) in positions.into_iter().enumerate() {
+        for (index, &position) in list.positions.iter().enumerate() {
             let fallback = format!("{} {}", gettext("Page"), index + 1);
             let full_title = titles.get(index).map_or(fallback.as_str(), String::as_str);
             let title = full_title.split_once(" / ").map_or(full_title, |(_, page)| page);
             let row = adw::ActionRow::builder()
                 .title(glib::markup_escape_text(title))
                 .title_lines(1)
+                .activatable(true)
                 .tooltip_text(full_title)
                 .build();
-            let jump = gtk4::Button::from_icon_name("go-next-symbolic");
-            jump.add_css_class("flat");
-            jump.set_tooltip_text(Some(&gettext("Go to page")));
-            jump.set_valign(gtk4::Align::Center);
-            row.add_suffix(&jump);
-            row.set_activatable_widget(Some(&jump));
-            jump.connect_clicked(clone!(
-                #[weak] canvas, #[weak] rows, #[weak] row,
-                move |button| {
+            row.add_suffix(&gtk4::Image::from_icon_name("go-next-symbolic"));
+            row.connect_activated(clone!(
+                #[weak(rename_to = window)]
+                self,
+                #[weak]
+                canvas,
+                #[weak]
+                rows,
+                move |row| {
                     Self::jump_to_page(&canvas, position);
-                    rows.select_row(Some(&row));
-                    if let Some(popover) = button.ancestor(gtk4::Popover::static_type()).and_downcast::<gtk4::Popover>() {
+                    rows.select_row(Some(row));
+                    if let Some(popover) = row
+                        .ancestor(gtk4::Popover::static_type())
+                        .and_downcast::<gtk4::Popover>()
+                    {
                         popover.popdown();
+                        window.refresh_page_rail();
                     }
                 }
             ));
             rows.append(&row);
-            if selected == Some(index) {
-                rows.select_row(Some(&row));
-            }
+            list.pages.push(row);
             for attachment in attachments.iter().filter(|attachment| attachment.page == index) {
                 let file = adw::ActionRow::builder()
                     .title(glib::markup_escape_text(&attachment.name))
@@ -243,7 +355,8 @@ impl RnAppWindow {
                 rows.append(&file);
             }
         }
-        rows
+        list.follow_view(&canvas);
+        list
     }
 
     pub(super) fn show_settings(&self) {

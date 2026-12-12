@@ -142,6 +142,50 @@ pub(crate) async fn dialog_new_doc(appwindow: &RnAppWindow, canvas: &RnCanvas) {
     }
 }
 
+/// Use the same destination for Save As, Close Tab and Quit.
+fn default_save_folder(window: &RnAppWindow) -> Option<std::path::PathBuf> {
+    window
+        .app()
+        .app_settings()
+        .map(|settings| std::path::PathBuf::from(settings.string("default-save-folder").as_str()))
+        .filter(|path| path.is_dir())
+        .or_else(|| {
+            window
+                .sidebar()
+                .workspacebrowser()
+                .dir_list_dir()
+                .filter(|path| path.is_dir())
+        })
+}
+
+fn close_destination(
+    window: &RnAppWindow,
+    canvas: &RnCanvas,
+    next_suffix: &mut usize,
+) -> Option<gio::File> {
+    if let Some(file) = canvas.output_file() {
+        return Some(file);
+    }
+    let folder = default_save_folder(window)?;
+    let title = canvas.doc_title_display();
+    loop {
+        let suffix = *next_suffix;
+        *next_suffix += 1;
+        let name = if suffix == 0 {
+            format!("{title}.rnote")
+        } else {
+            format!(
+                "{title}{}{suffix}.rnote",
+                crate::utils::FILE_DUP_SUFFIX_DELIM
+            )
+        };
+        let file = gio::File::for_path(folder.join(name));
+        if !file.query_exists(gio::Cancellable::NONE) {
+            return Some(file);
+        }
+    }
+}
+
 /// Only to be called from the tabview close-page handler
 ///
 /// Returns `close_finish_confirm` that should be passed into close_page_finish() and indicates if the tab should be
@@ -160,52 +204,21 @@ pub(crate) async fn dialog_close_tab(appwindow: &RnAppWindow, tab_page: &adw::Ta
         .canvas();
     let canvas_output_file = canvas.output_file();
 
-    let mut save_file = canvas_output_file.clone();
-    let save_folder_path = if let Some(p) = canvas
-        .output_file()
-        .as_ref()
-        .and_then(|f| f.parent()?.path())
-    {
-        Some(p)
-    } else {
-        appwindow.sidebar().workspacebrowser().dir_list_dir()
-    };
-
-    // Handle possible file collisions for new files
-    if save_file.is_none()
-        && let Some(save_folder_path) = save_folder_path.as_ref()
-    {
-        let base_title = canvas.doc_title_display();
-        let mut test_save_file =
-            gio::File::for_path(save_folder_path.join(base_title.clone() + ".rnote"));
-        let mut doc_postfix = 0;
-
-        // increment as long as as files with same name exist
-        while gio::File::query_exists(&test_save_file, gio::Cancellable::NONE) {
-            doc_postfix += 1;
-            test_save_file = gio::File::for_path(save_folder_path.join(
-                base_title.clone()
-                    + crate::utils::FILE_DUP_SUFFIX_DELIM
-                    + &doc_postfix.to_string()
-                    + ".rnote",
-            ));
-        }
-        save_file = Some(test_save_file);
-    }
-
+    let save_file = close_destination(appwindow, &canvas, &mut 0);
     let save_file_display_name = save_file
         .as_ref()
         .and_then(|f| Some(f.path()?.file_stem()?.to_string_lossy().to_string()))
-        .unwrap_or_else(|| gettext("- invalid file name -"));
+        .unwrap_or_else(|| canvas.doc_title_display());
     let save_folder_display_name = save_file
         .as_ref()
         .and_then(|f| {
             f.parent()
                 .and_then(|p| Some(p.path()?.display().to_string()))
         })
-        .unwrap_or_else(|| gettext("- invalid save folder name -"));
+        .unwrap_or_else(|| gettext("Choose a save location"));
 
     let row = adw::ActionRow::builder()
+        .use_markup(false)
         .title(save_file_display_name)
         .subtitle(save_folder_display_name)
         .subtitle_lines(2)
@@ -228,11 +241,6 @@ pub(crate) async fn dialog_close_tab(appwindow: &RnAppWindow, tab_page: &adw::Ta
         prefix_box.append(&icon_image);
     }
     row.add_prefix(&prefix_box);
-    if save_file.is_none() {
-        // Indicate that the file cannot be saved
-        check.set_active(false);
-        row.set_sensitive(false);
-    }
     file_group.add(&row);
 
     // Returns close_finish_confirm, a boolean that indicates if the tab should actually be closed or closing
@@ -252,12 +260,16 @@ pub(crate) async fn dialog_close_tab(appwindow: &RnAppWindow, tab_page: &adw::Ta
                     appwindow.overlays().progressbar_abort();
                 } else {
                     appwindow.overlays().progressbar_finish();
-                    // No success toast on saving without dialog, success is already indicated in the header title
+                    if !canvas.unsaved_changes() {
+                        appwindow.record_recent_note(&save_file);
+                    }
                 }
+            } else {
+                export::dialog_save_doc_as(appwindow, &canvas).await;
             }
 
             // only close if saving was successful
-            !canvas.unsaved_changes()
+            !canvas.unsaved_changes() && !canvas.save_in_progress()
         }
         _ => {
             // Cancel
@@ -282,61 +294,21 @@ pub(crate) async fn dialog_close_window(appwindow: &RnAppWindow) {
             continue;
         }
 
-        let mut save_file = canvas_output_file.clone();
-        let save_folder_path = if let Some(p) = canvas
-            .output_file()
-            .as_ref()
-            .and_then(|f| f.parent()?.path())
-        {
-            Some(p)
-        } else {
-            appwindow.sidebar().workspacebrowser().dir_list_dir()
-        };
-
-        // Handle possible file collisions for new files
-        if canvas_output_file.is_none()
-            && let Some(save_folder_path) = save_folder_path.as_ref()
-        {
-            let base_title = canvas.doc_title_display();
-            let mut test_save_file = if doc_postfix == 0 {
-                gio::File::for_path(save_folder_path.join(base_title.clone() + ".rnote"))
-            } else {
-                gio::File::for_path(save_folder_path.join(
-                    base_title.clone()
-                        + crate::utils::FILE_DUP_SUFFIX_DELIM
-                        + &doc_postfix.to_string()
-                        + ".rnote",
-                ))
-            };
-
-            // increment as long as as files with same name exist
-            while gio::File::query_exists(&test_save_file, gio::Cancellable::NONE) {
-                doc_postfix += 1;
-                test_save_file = gio::File::for_path(save_folder_path.join(
-                    base_title.clone()
-                        + crate::utils::FILE_DUP_SUFFIX_DELIM
-                        + &doc_postfix.to_string()
-                        + ".rnote",
-                ));
-            }
-            save_file = Some(test_save_file);
-            // increment for next iteration
-            doc_postfix += 1;
-        }
-
+        let save_file = close_destination(appwindow, &canvas, &mut doc_postfix);
         let save_file_display_name = save_file
             .as_ref()
             .and_then(|f| Some(f.path()?.file_stem()?.to_string_lossy().to_string()))
-            .unwrap_or_else(|| gettext("- invalid file name -"));
+            .unwrap_or_else(|| canvas.doc_title_display());
         let save_folder_display_name = save_file
             .as_ref()
             .and_then(|f| {
                 f.parent()
                     .and_then(|p| Some(p.path()?.display().to_string()))
             })
-            .unwrap_or_else(|| gettext("- invalid save folder name -"));
+            .unwrap_or_else(|| gettext("Choose a save location"));
 
         let row = adw::ActionRow::builder()
+            .use_markup(false)
             .title(save_file_display_name)
             .subtitle(save_folder_display_name)
             .subtitle_lines(2)
@@ -358,11 +330,6 @@ pub(crate) async fn dialog_close_window(appwindow: &RnAppWindow) {
             prefix_box.append(&icon_image);
         }
         row.add_prefix(&prefix_box);
-        if save_file.is_none() {
-            // Indicate that the file cannot be saved
-            check.set_active(false);
-            row.set_sensitive(false);
-        }
         files_group.add(&row);
 
         rows.push((i, check, save_file));
@@ -378,13 +345,6 @@ pub(crate) async fn dialog_close_window(appwindow: &RnAppWindow) {
             appwindow.overlays().progressbar_start_pulsing();
 
             for (i, check, save_file) in rows {
-                let Some(save_file) = save_file else {
-                    close = false;
-                    appwindow.overlays().dispatch_toast_error(&gettext(
-                        "Choose a save location for the unsaved notebook before closing.",
-                    ));
-                    continue;
-                };
                 if !check.is_active() {
                     continue;
                 }
@@ -394,8 +354,16 @@ pub(crate) async fn dialog_close_window(appwindow: &RnAppWindow) {
                     .unwrap()
                     .canvas();
 
+                let Some(save_file) = save_file else {
+                    export::dialog_save_doc_as(appwindow, &canvas).await;
+                    close &= !canvas.unsaved_changes() && !canvas.save_in_progress();
+                    continue;
+                };
                 match canvas.save_document_to_file(&save_file).await {
-                    Ok(true) => {}
+                    Ok(true) => {
+                        appwindow.record_recent_note(&save_file);
+                        close &= !canvas.unsaved_changes();
+                    }
                     Ok(false) => {
                         close = false;
                         appwindow.overlays().dispatch_toast_error(&gettext(
@@ -500,11 +468,14 @@ async fn confirm_window_close(
     response
 }
 
-pub(crate) async fn dialog_edit_selected_workspace(appwindow: &RnAppWindow) {
+pub(crate) fn dialog_workspace(appwindow: &RnAppWindow, create: bool) {
     let builder = Builder::from_resource(
         (String::from(config::APP_IDPATH) + "ui/dialogs/dialogs.ui").as_str(),
     );
     let dialog: adw::Dialog = builder.object("dialog_edit_selected_workspace").unwrap();
+    if create {
+        dialog.set_title(&gettext("Add Workspace"));
+    }
     let preview_row: RnWorkspaceRow = builder
         .object("edit_selected_workspace_preview_row")
         .unwrap();
@@ -650,17 +621,15 @@ pub(crate) async fn dialog_edit_selected_workspace(appwindow: &RnAppWindow) {
         move |_| {
             dialog.close();
 
-            // update the actual selected entry
-            appwindow
-                .sidebar()
-                .workspacebrowser()
-                .workspacesbar()
-                .replace_selected_workspacelistentry(preview_row.entry());
-            // refreshing the files list
-            appwindow
-                .sidebar()
-                .workspacebrowser()
-                .refresh_dir_list_selected_workspace();
+            // The preview stays private until Apply, including on a new shortcut.
+            let browser = appwindow.sidebar().workspacebrowser();
+            let workspaces = browser.workspacesbar();
+            if create {
+                workspaces.push_workspace(preview_row.entry());
+            } else {
+                workspaces.replace_selected_workspacelistentry(preview_row.entry());
+            }
+            browser.refresh_dir_list_selected_workspace();
         }
     ));
 

@@ -17,6 +17,8 @@ mod imp {
         #[template_child]
         pub(crate) main_title: TemplateChild<adw::WindowTitle>,
         #[template_child]
+        pub(crate) settings_button: TemplateChild<gtk4::Button>,
+        #[template_child]
         pub(crate) main_title_unsaved_indicator: TemplateChild<Label>,
         #[template_child]
         pub(crate) left_sidebar_reveal_toggle: TemplateChild<ToggleButton>,
@@ -119,6 +121,7 @@ impl RnMainHeader {
     pub(crate) fn init(&self, appwindow: &RnAppWindow) {
         let imp = self.imp();
 
+        self.setup_narrow_header(appwindow);
         imp.canvasmenu.get().init(appwindow);
         imp.appmenu.get().init(appwindow);
         imp.writing_mode_toggle
@@ -137,5 +140,58 @@ impl RnMainHeader {
             .build();
         boundary.connect_event(|_, _| glib::Propagation::Stop);
         self.add_controller(boundary);
+    }
+
+    // Keep the same toggles and action state when the title bar cannot fit
+    // them alongside the notebook title and window controls.
+    fn setup_narrow_header(&self, window: &RnAppWindow) {
+        let header = self.headerbar();
+        let Some(modes) = header.title_widget() else {
+            return;
+        };
+        let settings = self.imp().settings_button.get();
+        let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+        row.set_halign(gtk4::Align::Center);
+        row.add_css_class("toolbar");
+        row.set_visible(false);
+        row.set_parent(self);
+        header
+            .bind_property("sensitive", &row, "sensitive")
+            .sync_create()
+            .build();
+        let compact = &window.imp().compact_header;
+        compact.add_setter(&row, "visible", Some(&true.to_value()));
+        compact.connect_apply(glib::clone!(
+            #[weak]
+            header,
+            #[weak]
+            modes,
+            #[weak]
+            row,
+            #[weak]
+            settings,
+            move |_| {
+                header.set_title_widget(Some(&gtk4::Box::default()));
+                header.remove(&settings);
+                row.append(&modes);
+                row.append(&settings);
+            }
+        ));
+        compact.connect_unapply(glib::clone!(
+            #[weak]
+            header,
+            #[weak]
+            modes,
+            #[weak]
+            row,
+            #[weak]
+            settings,
+            move |_| {
+                row.remove(&modes);
+                row.remove(&settings);
+                header.set_title_widget(Some(&modes));
+                header.pack_end(&settings);
+            }
+        ));
     }
 }

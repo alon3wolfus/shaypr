@@ -27,10 +27,10 @@
             <property name="vexpand">false</property>
             <property name="halign">center</property>
             <property name="valign">end</property>
-            <property name="margin-top">6</property>
+            <property name="margin-top">16</property>
             <property name="margin-bottom">18</property>
-            <property name="margin-start">6</property>
-            <property name="margin-end">6</property>
+            <property name="margin-start">18</property>
+            <property name="margin-end">18</property>
             <style>
               <class name="overlay_toolbar" />
             </style>
@@ -43,7 +43,7 @@
             <property name="halign">center</property>
             <property name="valign">start</property>
             <property name="margin-top">18</property>
-            <property name="margin-bottom">6</property>
+            <property name="margin-bottom">18</property>
             <property name="margin-start">18</property>
             <property name="margin-end">18</property>
             <style>
@@ -57,8 +57,8 @@
             <property name="vexpand">false</property>
             <property name="halign">end</property>
             <property name="valign">center</property>
-            <property name="margin-top">72</property>
-            <property name="margin-bottom">72</property>
+            <property name="margin-top">84</property>
+            <property name="margin-bottom">84</property>
             <property name="margin-start">18</property>
             <property name="margin-end">18</property>
             <style>
@@ -75,7 +75,7 @@
                 <property name="halign">fill</property>
                 <property name="vexpand">true</property>
                 <property name="valign">fill</property>
-                <property name="min-content-height">240</property>
+                <property name="min-content-height">120</property>
                 <property name="window-placement">top-left</property>
                 <child>
                   <object class="RnPensSideBar" id="penssidebar">

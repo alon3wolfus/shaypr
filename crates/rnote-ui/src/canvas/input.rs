@@ -327,6 +327,9 @@ impl RnCanvas {
             .build();
         let pen_state = Cell::new(PenState::Up);
         let last_sample = Cell::new(None::<(graphene::Point, u32)>);
+        let pending = Cell::new(None::<(usize, gdk::Event, na::Vector2<f64>, TouchRoute)>);
+        let pair = Cell::new(None::<super::touch::PanPair>);
+        let draining = Cell::new(false);
         controller.connect_event(clone!(
             #[weak(rename_to=canvas)]
             self,
@@ -371,9 +374,95 @@ impl RnCanvas {
                                 canvas.visible_touch_bounds().contains_point(&point)
                             }
                         });
+                let first = canvas.imp().touch_router.borrow().idle();
                 let route = canvas.imp().touch_router.borrow_mut().route(
                     sequence, phase, requested, inside,
                 );
+                let pos = canvas_point.map(|p| p.to_na_vec());
+                if draining.get() {
+                    if phase == TouchPhase::Begin {
+                        canvas.imp().touch_router.borrow_mut().reject_for_remainder(&sequence);
+                    }
+                    if let Some(mut gesture) = pair.get()
+                        && let Some((_, point)) = gesture.points.iter_mut().find(|(id, _)| *id == sequence)
+                    {
+                        if matches!(phase, TouchPhase::End | TouchPhase::Cancel) {
+                            pair.set(None);
+                        } else if let Some(pos) = pos {
+                            *point = pos;
+                            pair.set(Some(gesture));
+                            let blocked = canvas.root().and_downcast::<RnAppWindow>()
+                                .is_some_and(|window| window.block_pinch_zoom());
+                            let (zoom, offset) = gesture.transform(blocked);
+                            let mut engine = canvas.engine_mut();
+                            let mut flags = WidgetFlags::default();
+                            if (engine.camera.total_zoom() - zoom).abs() > 0.001 {
+                                flags |= engine.zoom_w_timeout(zoom);
+                            }
+                            flags |= engine.camera_set_offset_expand(offset);
+                            drop(engine);
+                            canvas.emit_handle_widget_flags(flags);
+                        }
+                    }
+                    draining.set(!canvas.imp().touch_router.borrow().idle());
+                    return glib::Propagation::Stop;
+                }
+
+                // Hold only the initial sample. A tap replays it on lift. Once ink
+                // starts moving, a second contact can never take over that stroke.
+                if let Some((id, begin, start, initial_route)) = pending.take() {
+                    let elapsed = event.time().wrapping_sub(begin.time());
+                    if phase == TouchPhase::Update && id == sequence && elapsed <= 180
+                        && pos.is_some_and(|p| (p - start).norm() < 5.0)
+                    {
+                        pending.set(Some((id, begin, start, initial_route)));
+                        return glib::Propagation::Stop;
+                    }
+                    if phase == TouchPhase::Begin && id != sequence
+                        && canvas_point.is_some_and(|p| canvas.visible_touch_bounds().contains_point(&p))
+                        && let Some(end) = pos
+                    {
+                        let palm = canvas.root().and_downcast::<RnAppWindow>()
+                            .and_then(|w| w.app().app_settings())
+                            .map_or(0.0, |s| s.double("writing-palm-offset-x")
+                                .hypot(s.double("writing-palm-offset-y")));
+                        let distance = (start - end).norm();
+                        if super::touch::close_pair(distance, elapsed, palm) {
+                            let mut router = canvas.imp().touch_router.borrow_mut();
+                            router.reject_for_remainder(&id);
+                            router.reject_for_remainder(&sequence);
+                            let engine = canvas.engine_ref();
+                            pair.set(Some(super::touch::PanPair {
+                                points: [(id, start), (sequence, end)],
+                                center: (start + end) * 0.5, distance,
+                                zoom: engine.camera.total_zoom(), offset: engine.camera.offset(),
+                            }));
+                            draining.set(true);
+                            return glib::Propagation::Stop;
+                        }
+                    }
+                    if phase != TouchPhase::Cancel || id != sequence {
+                        if initial_route == TouchRoute::Ink(TouchMode::Single) {
+                            last_sample.set(Some((graphene::Point::from_na_vec(start), begin.time())));
+                        }
+                        if initial_route == TouchRoute::Ink(TouchMode::Multi)
+                            || (canvas.shape_assist_enabled()
+                                && canvas.engine_ref().current_pen_style_w_override() == PenStyle::Brush)
+                        {
+                            canvas.handle_multibrush_event(&begin, id, TouchPhase::Begin, false);
+                        } else {
+                            pen_state.set(handle_pointer_controller_event(&canvas, &begin, pen_state.get()).1);
+                        }
+                    } else {
+                        return glib::Propagation::Stop;
+                    }
+                }
+                if first && phase == TouchPhase::Begin && matches!(route, TouchRoute::Ink(_))
+                    && let Some(start) = pos
+                {
+                    pending.set(Some((sequence, event.clone(), start, route)));
+                    return glib::Propagation::Stop;
+                }
 
                 let outside_canvas = matches!(route, TouchRoute::Ink(_))
                     && matches!(phase, TouchPhase::Update | TouchPhase::End)
