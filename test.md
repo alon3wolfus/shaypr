@@ -31,7 +31,7 @@ Use a disposable library with two notebooks, a nested folder, a photo, a selecta
 - [ ] In **Tools**, insert vertical space with/without page constraints, Move View, Zoom and Laser. Verify content placement after reopening and that the laser is temporary.
 - [ ] Copy, cut and paste text, strokes and images via shortcuts and context menu. Test Respect Borders When Pasting and Snap Positions. Clear a scratch document and try canceling the confirmation first.
 - [ ] Run **Calibrate Touch Writing…** again from the canvas menu. Choose **Move Writing Area with Next Touch** and reposition the area. Test writing inside and outside the new boundary.
-- [ ] In Write, pan and pinch with two close fingers. Check that releasing either finger stops navigation and leaves no ink. Try with pinch blocked and with the second finger arriving after a stroke begins.
+- [ ] In Write, pan and pinch with two close fingers. Check the header switches to Navigate. Lift one finger and keep panning without ink. Lift both, touch again within a second and keep moving for two seconds. Check Write returns 1.2 seconds after the final lift, then draw. Confirm that manually selected Navigate stays on. Try with pinch blocked and with the second finger arriving after a stroke begins.
 - [ ] Check Hold to Snap Shapes, palm calibration, passive stylus, pressure, two-contact gestures and touch interaction on physical devices using the [device checks](tests.md#device-checks).
 
 ## Library, links, and media

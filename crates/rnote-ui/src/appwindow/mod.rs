@@ -35,6 +35,57 @@ glib::wrapper! {
                     gtk4::ConstraintTarget, gtk4::Native, gtk4::Root, gtk4::ShortcutManager;
 }
 
+const NAVIGATION_IDLE: std::time::Duration = std::time::Duration::from_millis(1200);
+
+#[derive(Debug)]
+struct TouchNavigation {
+    contacts: std::collections::HashSet<usize>,
+    released: Option<std::time::Instant>,
+}
+
+impl TouchNavigation {
+    fn new(first: usize, second: usize) -> Self {
+        Self {
+            contacts: [first, second].into(),
+            released: None,
+        }
+    }
+
+    fn press(&mut self, id: usize) {
+        self.contacts.insert(id);
+        self.released = None;
+    }
+
+    fn release(&mut self, id: usize, now: std::time::Instant) -> bool {
+        if self.contacts.remove(&id) && self.contacts.is_empty() {
+            self.released = Some(now);
+            return true;
+        }
+        false
+    }
+
+    fn expired(&self, now: std::time::Instant) -> bool {
+        self.released
+            .is_some_and(|t| now.duration_since(t) >= NAVIGATION_IDLE)
+    }
+}
+
+#[test]
+fn navigation_waits_for_last_lift_and_restarts_after_more_panning() {
+    use std::time::{Duration, Instant};
+    let mut nav = TouchNavigation::new(1, 2);
+    let t = Instant::now();
+    assert!(!nav.release(2, t));
+    assert!(!nav.expired(t + NAVIGATION_IDLE));
+    assert!(nav.release(1, t));
+    assert!(!nav.expired(t + Duration::from_millis(1199)));
+    nav.press(3);
+    assert!(!nav.expired(t + NAVIGATION_IDLE));
+    assert!(nav.release(3, t + NAVIGATION_IDLE));
+    assert!(!nav.expired(t + NAVIGATION_IDLE));
+    assert!(nav.expired(t + NAVIGATION_IDLE * 2));
+}
+
 impl RnAppWindow {
     const AUTOSAVE_INTERVAL_DEFAULT: u32 = 30;
     const PERIODIC_CONFIGSAVE_INTERVAL: u32 = 10;
@@ -275,6 +326,54 @@ impl RnAppWindow {
         self.refresh_ui();
     }
 
+    pub(crate) fn navigating_by_touch(&self) -> bool {
+        self.imp().navigation.borrow().is_some()
+    }
+
+    pub(crate) fn begin_touch_navigation(&self, first: usize, second: usize) {
+        if !self.touch_drawing() {
+            return;
+        }
+        self.imp()
+            .navigation
+            .replace(Some(TouchNavigation::new(first, second)));
+        self.notify("touch-drawing");
+    }
+
+    // Watch at window capture phase. Native scrolling may claim subsequent
+    // gestures before the canvas itself receives their end or cancel events.
+    fn track_touch_navigation(&self, id: usize, phase: gdk::EventType) {
+        use gdk::EventType::{TouchBegin, TouchCancel, TouchEnd};
+        let mut state = self.imp().navigation.borrow_mut();
+        let Some(nav) = state.as_mut() else { return };
+        if phase == TouchBegin {
+            nav.press(id);
+        } else if matches!(phase, TouchEnd | TouchCancel)
+            && nav.release(id, std::time::Instant::now())
+        {
+            // GLib's clock rounds to microseconds. Allow one tick before
+            // comparing against the higher-resolution Instant.
+            glib::timeout_add_local_once(
+                NAVIGATION_IDLE + std::time::Duration::from_millis(1),
+                glib::clone!(
+                    #[weak(rename_to = window)]
+                    self,
+                    move || {
+                        let mut state = window.imp().navigation.borrow_mut();
+                        if state
+                            .as_ref()
+                            .is_some_and(|nav| nav.expired(std::time::Instant::now()))
+                        {
+                            state.take();
+                            drop(state);
+                            window.notify("touch-drawing");
+                        }
+                    }
+                ),
+            );
+        }
+    }
+
     /// Keep a new touch on a toolbar from activating it during a writing stroke.
     fn protect_controls_during_touch_writing(&self) {
         use gtk4::{EventControllerLegacy, PickFlags, PropagationPhase};
@@ -296,6 +395,9 @@ impl RnAppWindow {
                     return glib::Propagation::Proceed;
                 }
                 let id = event.event_sequence().as_ptr() as usize;
+                if phase != TouchBegin {
+                    window.track_touch_navigation(id, phase);
+                }
                 let mut ignored = ignored.borrow_mut();
                 if match phase {
                     TouchEnd | TouchCancel => ignored.remove(&id),
@@ -305,7 +407,7 @@ impl RnAppWindow {
                 }
                 if phase == TouchBegin
                     && let Some(canvas) = window.active_tab_canvas()
-                    && canvas.single_touch_stroke_active()
+                    && (canvas.single_touch_stroke_active() || window.navigating_by_touch())
                     && let Some(surface) = event.surface()
                     && window.surface().as_ref() == Some(&surface)
                     && let Some((x, y)) = event.position()
@@ -313,7 +415,9 @@ impl RnAppWindow {
                     let (ox, oy) = window.surface_transform();
                     let on_canvas = window.pick(x - ox, y - oy, PickFlags::DEFAULT)
                         .is_some_and(|widget| widget == *canvas.upcast_ref::<Widget>() || widget.is_ancestor(&canvas));
-                    if !on_canvas {
+                    if on_canvas {
+                        window.track_touch_navigation(id, phase);
+                    } else if canvas.single_touch_stroke_active() {
                         ignored.insert(id);
                         return glib::Propagation::Stop;
                     }
@@ -1178,4 +1282,53 @@ fn recent_note_order<'a>(opened: &'a str, previous: impl Iterator<Item = &'a str
 fn recent_note_order_moves_reopened_notes_to_the_top_and_caps_history() {
     assert_eq!(recent_note_order("b", ["a", "b", "c"].into_iter()), ["b", "a", "c"]);
     assert_eq!(recent_note_order("opened", std::iter::repeat("older")).len(), 12);
+}
+
+#[test]
+#[ignore = "requires an isolated GTK display, session bus and memory settings backend"]
+fn temporary_navigation_updates_header_and_keeps_write_preference() {
+    use gdk::EventType::{TouchBegin, TouchCancel, TouchEnd};
+    assert_eq!(std::env::var("GSETTINGS_BACKEND").as_deref(), Ok("memory"));
+    crate::setup_gresources().unwrap();
+    let app = RnApp::new();
+    app.register(None::<&gio::Cancellable>).unwrap();
+    let window = RnAppWindow::new(app.upcast_ref::<Application>());
+    window.init();
+    window.present();
+    let toggle = window.main_header().imp().writing_mode_toggle.get();
+    let canvas = window.active_tab_canvas().unwrap();
+    let settings = app.app_settings().unwrap();
+    let wait = |ms| {
+        let context = glib::MainContext::default();
+        context.block_on(glib::timeout_future(std::time::Duration::from_millis(ms)));
+    };
+    window.set_touch_drawing(true);
+    wait(100);
+    assert_eq!(toggle.label().as_deref(), Some("Write"));
+    window.begin_touch_navigation(1, 2);
+    assert_eq!(toggle.label().as_deref(), Some("Navigate"));
+    assert!(!canvas.touch_drawing());
+    assert!(settings.boolean("touch-drawing"));
+    window.track_touch_navigation(1, TouchEnd);
+    window.track_touch_navigation(2, TouchEnd);
+    wait(650);
+    window.track_touch_navigation(3, TouchBegin);
+    wait(700);
+    assert!(!canvas.touch_drawing());
+    window.track_touch_navigation(3, TouchCancel);
+    wait(1000);
+    assert_eq!(toggle.label().as_deref(), Some("Navigate"));
+    wait(300);
+    assert_eq!(toggle.label().as_deref(), Some("Write"));
+    assert!(canvas.touch_drawing());
+    window.begin_touch_navigation(4, 5);
+    window.track_touch_navigation(4, TouchEnd);
+    window.track_touch_navigation(5, TouchEnd);
+    toggle.emit_clicked();
+    assert!(canvas.touch_drawing());
+    toggle.emit_clicked();
+    wait(1300);
+    assert!(!canvas.touch_drawing());
+    assert!(!settings.boolean("touch-drawing"));
+    window.destroy();
 }

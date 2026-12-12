@@ -60,7 +60,7 @@ impl RnAppWindow {
 
         // touch drawing
         app_settings
-            .bind("touch-drawing", self, "touch-drawing")
+            .bind("touch-drawing", self, "preferred-touch-drawing")
             .get_no_changes()
             .build();
 

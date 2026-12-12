@@ -28,6 +28,7 @@ pub(crate) struct RnAppWindow {
     pub(crate) block_pinch_zoom: Cell<bool>,
     pub(crate) respect_borders: Cell<bool>,
     pub(crate) touch_drawing: Cell<bool>,
+    pub(super) navigation: RefCell<Option<super::TouchNavigation>>,
     pub(crate) allow_multitouch: Cell<bool>,
     pub(crate) advanced_toolbar: Cell<bool>,
     pub(crate) focus_mode: Cell<bool>,
@@ -80,6 +81,7 @@ impl Default for RnAppWindow {
             block_pinch_zoom: Cell::new(false),
             respect_borders: Cell::new(false),
             touch_drawing: Cell::new(false),
+            navigation: RefCell::default(),
             allow_multitouch: Cell::new(false),
             advanced_toolbar: Cell::new(false),
             focus_mode: Cell::new(false),
@@ -189,6 +191,7 @@ impl ObjectImpl for RnAppWindow {
                 glib::ParamSpecBoolean::builder("respect-borders")
                     .default_value(false)
                     .build(),
+                glib::ParamSpecBoolean::builder("preferred-touch-drawing").build(),
                 glib::ParamSpecBoolean::builder("touch-drawing")
                     .default_value(false)
                     .build(),
@@ -221,7 +224,10 @@ impl ObjectImpl for RnAppWindow {
             "righthanded" => self.righthanded.get().to_value(),
             "block-pinch-zoom" => self.block_pinch_zoom.get().to_value(),
             "respect-borders" => self.respect_borders.get().to_value(),
-            "touch-drawing" => self.touch_drawing.get().to_value(),
+            "preferred-touch-drawing" => self.touch_drawing.get().to_value(),
+            "touch-drawing" => {
+                (self.touch_drawing.get() && self.navigation.borrow().is_none()).to_value()
+            }
             "allow-multitouch" => self.allow_multitouch.get().to_value(),
             "advanced-toolbar" => self.advanced_toolbar.get().to_value(),
             "focus-mode" => self.focus_mode.get().to_value(),
@@ -312,10 +318,17 @@ impl ObjectImpl for RnAppWindow {
                     value.get().expect("The value needs to be of type `bool`");
                 self.respect_borders.replace(respect_borders);
             }
-            "touch-drawing" => {
+            "touch-drawing" | "preferred-touch-drawing" => {
+                // An explicit mode change always overrides a temporary pinch.
+                self.navigation.take();
                 let touch_drawing: bool =
                     value.get().expect("The value needs to be of type `bool`");
                 self.touch_drawing.replace(touch_drawing);
+                if pspec.name() == "touch-drawing" {
+                    obj.notify("preferred-touch-drawing");
+                } else {
+                    obj.notify("touch-drawing");
+                }
             }
             "allow-multitouch" => {
                 let allow_multitouch: bool =

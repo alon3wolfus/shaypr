@@ -329,6 +329,7 @@ impl RnCanvas {
         let last_sample = Cell::new(None::<(graphene::Point, u32)>);
         let pending = Cell::new(None::<(usize, gdk::Event, na::Vector2<f64>, TouchRoute)>);
         let pair = Cell::new(None::<super::touch::PanPair>);
+        let remaining = Cell::new(None::<(usize, na::Vector2<f64>)>);
         let draining = Cell::new(false);
         controller.connect_event(clone!(
             #[weak(rename_to=canvas)]
@@ -375,6 +376,17 @@ impl RnCanvas {
                             }
                         });
                 let first = canvas.imp().touch_router.borrow().idle();
+                // During the grace period GTK owns new gestures. It can claim
+                // their end events, so don't latch them in the writing router.
+                if first
+                    && mode == TouchMode::Navigate
+                    && canvas
+                        .root()
+                        .and_downcast::<RnAppWindow>()
+                        .is_some_and(|window| window.navigating_by_touch())
+                {
+                    return glib::Propagation::Proceed;
+                }
                 let route = canvas.imp().touch_router.borrow_mut().route(
                     sequence, phase, requested, inside,
                 );
@@ -383,11 +395,45 @@ impl RnCanvas {
                     if phase == TouchPhase::Begin {
                         canvas.imp().touch_router.borrow_mut().reject_for_remainder(&sequence);
                     }
+                    // Keep panning with the remaining finger, without ever
+                    // handing a partial touch sequence to GTK or the pen.
+                    if let Some((id, previous)) = remaining.get() {
+                        if sequence == id && matches!(phase, TouchPhase::End | TouchPhase::Cancel) {
+                            remaining.set(None);
+                        } else if sequence == id
+                            && let Some(current) = pos
+                        {
+                            remaining.set(Some((id, current)));
+                            let offset = canvas.engine_ref().camera.offset() + previous - current;
+                            let flags = canvas.engine_mut().camera_set_offset_expand(offset);
+                            canvas.emit_handle_widget_flags(flags);
+                        } else if phase == TouchPhase::Begin
+                            && let Some(current) = pos
+                        {
+                            let distance = (current - previous).norm();
+                            if distance > 0.0 {
+                                let engine = canvas.engine_ref();
+                                pair.set(Some(super::touch::PanPair {
+                                    points: [(id, previous), (sequence, current)],
+                                    center: (previous + current) * 0.5,
+                                    distance,
+                                    zoom: engine.camera.total_zoom(),
+                                    offset: engine.camera.offset(),
+                                }));
+                                remaining.set(None);
+                            }
+                        }
+                    }
                     if let Some(mut gesture) = pair.get()
                         && let Some((_, point)) = gesture.points.iter_mut().find(|(id, _)| *id == sequence)
                     {
                         if matches!(phase, TouchPhase::End | TouchPhase::Cancel) {
                             pair.set(None);
+                            if phase == TouchPhase::End {
+                                remaining.set(
+                                    gesture.points.into_iter().find(|(id, _)| *id != sequence),
+                                );
+                            }
                         } else if let Some(pos) = pos {
                             *point = pos;
                             pair.set(Some(gesture));
@@ -438,6 +484,11 @@ impl RnCanvas {
                                 zoom: engine.camera.total_zoom(), offset: engine.camera.offset(),
                             }));
                             draining.set(true);
+                            drop(engine);
+                            drop(router);
+                            if let Some(window) = canvas.root().and_downcast::<RnAppWindow>() {
+                                window.begin_touch_navigation(id, sequence);
+                            }
                             return glib::Propagation::Stop;
                         }
                     }
