@@ -64,6 +64,7 @@ Physical Latitude verification is tracked in [tests.md](tests.md#device-checks).
 - [x] Finish the current software checks, fix reproducible failures, and record [the results](tests.md#software-checks-on-12-december-2026). Keep [test.md](test.md) as the full checklist for repeat testing. Leave physical device checks for the user.
 - [x] **Reduce install and update time without dropping app quality.** Reuse compatible builds across checkouts, skip redundant linking and refresh only changed fonts. Keep release settings and both installed binaries. See [measurements and launcher checks](tests.md#installation-checks-on-12-december-2026).
 - [x] Add close two-finger navigation in Write, improve automatic arrow and rectangle recognition, and keep audio playback in Links & Files. Track physical retests in [Device checks](tests.md#device-checks).
+- [x] Select newly snapped shapes and finished Shaper objects for immediate movement, resizing and rotation. Return to the previous tool when dismissed.
 
 ## Deferred user-requested improvements
 

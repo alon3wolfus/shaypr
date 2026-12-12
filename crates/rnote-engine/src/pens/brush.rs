@@ -384,6 +384,7 @@ enum HeldShape {
         head_ratio: f64,
     },
     ArrowHead {
+        shaft: StrokeKey,
         tip: na::Vector2<f64>,
         back: na::Vector2<f64>,
         handle_radius: f64,
@@ -516,6 +517,7 @@ impl HeldShape {
                 )
             }
             Self::ArrowHead {
+                shaft: _,
                 tip,
                 back,
                 handle_radius,
@@ -630,6 +632,7 @@ fn fit_arrow_head(samples: &[Element], engine: &Engine) -> Option<HeldShape> {
         if straight(&samples[..index], a) && straight(&samples[index..], b) {
             distance = gap;
             best = Some(HeldShape::ArrowHead {
+                shaft: key,
                 tip,
                 back: -axis * depth,
                 handle_radius: (b - tip).norm(),
@@ -925,6 +928,15 @@ impl Engine {
         );
         let mut flags = self.document.resize_autoexpand(&self.store, &self.camera);
         flags |= self.store.record(now);
+        if let Some(shape) = touch.shape {
+            let mut keys = vec![key];
+            if let HeldShape::ArrowHead { shaft, .. } = shape
+                && self.store.trashed(shaft) == Some(false)
+            {
+                keys.push(shaft);
+            }
+            flags |= self.select_created_shapes(&keys);
+        }
         flags.store_modified = true;
         flags.redraw = true;
         flags
@@ -1147,8 +1159,10 @@ mod tests {
             assert!((stroke.stroke.path.segments[0].end().pos - point(0., 0.).pos).norm() < 2.);
             let _ = engine.commit_touch_brush(stroke, None, now);
             assert_eq!(engine.store.stroke_keys_as_rendered().len(), 2);
+            assert_eq!(engine.store.selection_keys_unordered().len(), 2);
             let _ = engine.undo(now);
             assert_eq!(engine.store.stroke_keys_as_rendered().len(), 1);
+            assert_eq!(engine.current_pen_style_w_override(), PenStyle::Brush);
             let away = head.map(|mut p| {
                 p.pos.y += 700.;
                 p
@@ -1176,6 +1190,92 @@ mod tests {
             assert_eq!(stroke.stroke.path.segments.len(), *segments);
             let _ = engine.commit_touch_brush(stroke, None, now);
             assert_eq!(engine.store.stroke_keys_as_rendered().len(), 1);
+        }
+    }
+
+    fn drag(engine: &mut Engine, start: na::Vector2<f64>, end: na::Vector2<f64>) {
+        let now = Instant::now();
+        for pos in [start, end] {
+            let _ = engine.handle_pen_event(
+                PenEvent::Down {
+                    element: Element::new(pos, 0.5),
+                    modifier_keys: Default::default(),
+                },
+                None,
+                now,
+            );
+        }
+        let _ = engine.handle_pen_event(
+            PenEvent::Up {
+                element: Element::new(end, 0.5),
+                modifier_keys: Default::default(),
+            },
+            None,
+            now,
+        );
+    }
+
+    #[test]
+    fn snapped_shape_moves_and_outside_tap_returns_to_brush() {
+        let mut engine = Engine::default();
+        let now = Instant::now();
+        let point = |x, y| Element::new(na::vector![x, y], 0.5);
+        let plain = engine
+            .begin_touch_brush(point(30., 30.), now, true)
+            .unwrap();
+        let _ = engine.commit_touch_brush(plain, None, now);
+        assert!(engine.store.selection_keys_unordered().is_empty());
+        let mut stroke = engine
+            .begin_touch_brush(point(100., 100.), now, true)
+            .unwrap();
+        for p in [
+            point(300., 100.),
+            point(300., 300.),
+            point(100., 300.),
+            point(100., 100.),
+        ] {
+            stroke.update(p, now);
+        }
+        assert!(stroke.snap_held_shape(&engine));
+        let _ = engine.commit_touch_brush(stroke, None, now);
+        assert_eq!(engine.store.selection_keys_unordered().len(), 1);
+        assert_eq!(engine.current_pen_style_w_override(), PenStyle::Selector);
+        let before = engine.store.selection_bounds().unwrap().center().coords;
+        let offset = na::vector![70., 50.];
+        drag(&mut engine, before, before + offset);
+        let after = engine.store.selection_bounds().unwrap().center().coords;
+        assert!((after - before - offset).norm() < 1.);
+        let outside = na::vector![490., 490.];
+        drag(&mut engine, outside, outside);
+        assert_eq!(engine.current_pen_style_w_override(), PenStyle::Brush);
+        assert!(engine.store.selection_keys_unordered().is_empty());
+        assert_eq!(engine.store.stroke_keys_as_rendered().len(), 2);
+    }
+
+    #[test]
+    fn finished_shaper_selects_all_parts_and_cancel_restores_tool() {
+        use rnote_compose::builders::ShapeBuilderType;
+        let mut engine = Engine::default();
+        let _ = engine.change_pen_style(PenStyle::Shaper);
+        for builder in [ShapeBuilderType::Rectangle, ShapeBuilderType::CoordSystem2D] {
+            engine.config.write().pens_config.shaper_config.builder_type = builder;
+            let old = engine.store.stroke_keys_as_rendered();
+            drag(
+                &mut engine,
+                na::vector![100., 100.],
+                na::vector![300., 280.],
+            );
+            let selected = engine.store.selection_keys_unordered();
+            assert!(!selected.is_empty());
+            assert!(selected.iter().all(|k| !old.contains(k)));
+            assert_eq!(
+                selected.len() + old.len(),
+                engine.store.stroke_keys_as_rendered().len()
+            );
+            assert_eq!(engine.current_pen_style_w_override(), PenStyle::Selector);
+            let _ = engine.handle_pen_event(PenEvent::Cancel, None, Instant::now());
+            assert_eq!(engine.current_pen_style_w_override(), PenStyle::Shaper);
+            assert!(engine.store.selection_keys_unordered().is_empty());
         }
     }
 

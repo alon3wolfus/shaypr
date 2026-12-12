@@ -842,6 +842,11 @@ impl Engine {
         flags
     }
 
+    pub(crate) fn select_created_shapes(&mut self, keys: &[StrokeKey]) -> WidgetFlags {
+        self.penholder
+            .select_created_shapes(keys, &mut engine_view_mut!(self))
+    }
+
     pub fn select_all_strokes(&mut self) -> WidgetFlags {
         let widget_flags = self.change_pen_style(PenStyle::Selector);
         self.store

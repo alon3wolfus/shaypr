@@ -30,12 +30,14 @@ enum ShaperState {
 #[derive(Debug)]
 pub struct Shaper {
     state: ShaperState,
+    pub(super) created: Vec<crate::store::StrokeKey>,
 }
 
 impl Default for Shaper {
     fn default() -> Self {
         Self {
             state: ShaperState::Idle,
+            created: Vec::new(),
         }
     }
 }
@@ -96,6 +98,7 @@ impl PenBehaviour for Shaper {
                 progress: PenProgress::Idle,
             },
             (ShaperState::BuildShape { .. }, PenEvent::Cancel) => {
+                self.created.clear();
                 self.state = ShaperState::Idle;
 
                 EventResult {
@@ -155,6 +158,7 @@ impl PenBehaviour for Shaper {
                                 Stroke::ShapeStroke(ShapeStroke::new(shape, style.clone())),
                                 None,
                             );
+                            self.created.push(key);
                             style.advance_seed();
                             engine_view.store.regenerate_rendering_for_stroke(
                                 key,
@@ -182,6 +186,7 @@ impl PenBehaviour for Shaper {
                                 Stroke::ShapeStroke(ShapeStroke::new(shape, style.clone())),
                                 None,
                             );
+                            self.created.push(key);
                             style.advance_seed();
                             engine_view.store.regenerate_rendering_for_stroke(
                                 key,
@@ -211,6 +216,7 @@ impl PenBehaviour for Shaper {
                     && keyboard_key == KeyboardKey::Escape
                     && modifier_keys.is_empty()
                 {
+                    self.created.clear();
                     self.state = ShaperState::Idle;
                     progress = PenProgress::Finished;
                 }

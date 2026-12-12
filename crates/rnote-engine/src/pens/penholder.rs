@@ -28,6 +28,14 @@ pub enum BacklogPolicy {
     Disable,
 }
 
+#[derive(Debug, Default, PartialEq, Eq)]
+enum ShapeAdjustment {
+    #[default]
+    Inactive,
+    Selected,
+    Dismissing,
+}
+
 /// The Penholder holds the pens and related state and handles pen events.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(default, rename = "penholder")]
@@ -39,6 +47,8 @@ pub struct PenHolder {
     backlog_policy: BacklogPolicy,
     #[serde(skip)]
     current_pen: Pen,
+    #[serde(skip)]
+    shape_adjustment: ShapeAdjustment,
     #[serde(skip)]
     progress: PenProgress,
     #[serde(skip)]
@@ -54,6 +64,7 @@ impl Default for PenHolder {
             backlog_policy: BacklogPolicy::NoLimit,
 
             current_pen: Pen::default(),
+            shape_adjustment: ShapeAdjustment::Inactive,
             progress: PenProgress::Idle,
             toggle_pen_style: None,
             prev_shortcut_key: None,
@@ -155,7 +166,30 @@ impl PenHolder {
     }
 
     pub fn current_pen_update_state(&mut self, engine_view: &mut EngineViewMut) -> WidgetFlags {
-        self.current_pen.update_state(engine_view)
+        let mut flags = self.current_pen.update_state(engine_view);
+        // Undo or Delete can remove a new shape without a pointer event.
+        if self.shape_adjustment == ShapeAdjustment::Selected
+            && engine_view.store.selection_bounds().is_none()
+        {
+            flags |= self.change_style_override(None, engine_view);
+        }
+        flags
+    }
+
+    pub(crate) fn select_created_shapes(
+        &mut self,
+        keys: &[crate::store::StrokeKey],
+        engine_view: &mut EngineViewMut,
+    ) -> WidgetFlags {
+        let mut flags = self.change_style_override(Some(PenStyle::Selector), engine_view);
+        // A second simultaneous touch can finish while the selector is active.
+        let previous = engine_view.store.selection_keys_unordered();
+        engine_view.store.set_selected_keys(&previous, false);
+        engine_view.store.set_selected_keys(keys, true);
+        self.shape_adjustment = ShapeAdjustment::Selected;
+        flags |= self.current_pen_update_state(engine_view);
+        flags.refresh_ui = true;
+        flags
     }
 
     /// Reinstall the pen for the current style.
@@ -168,6 +202,7 @@ impl PenHolder {
         // then reinstall a new pen instance
         let mut new_pen = new_pen(self.current_pen_style_w_override(&engine_view.as_im()));
         widget_flags |= new_pen.init(&engine_view.as_im()) | new_pen.update_state(engine_view);
+        self.shape_adjustment = ShapeAdjustment::Inactive;
         self.current_pen = new_pen;
         widget_flags |= self.handle_changed_pen_style(engine_view);
         self.progress = PenProgress::Idle;
@@ -193,11 +228,40 @@ impl PenHolder {
             widget_flags |= self.change_pen_mode(pen_mode, engine_view);
         }
 
+        // An outside press dismisses the handles. Consume the rest of that
+        // contact so its motion cannot start a stray stroke in the old tool.
+        if self.shape_adjustment == ShapeAdjustment::Dismissing {
+            match event {
+                PenEvent::Down { .. } => return (EventPropagation::Stop, widget_flags),
+                PenEvent::Up { .. } | PenEvent::Cancel | PenEvent::Proximity { .. } => {
+                    widget_flags |= self.handle_pen_progress(PenProgress::Finished, engine_view);
+                    return (EventPropagation::Stop, widget_flags);
+                }
+                _ => {}
+            }
+        }
+
         // Handle the event with the current pen
         let (mut event_result, wf) = self
             .current_pen
             .handle_event(event.clone(), now, engine_view);
+        if self.shape_adjustment == ShapeAdjustment::Selected
+            && matches!(event, PenEvent::Down { .. })
+            && matches!(event_result.progress, PenProgress::Finished)
+        {
+            self.shape_adjustment = ShapeAdjustment::Dismissing;
+            event_result.progress = PenProgress::InProgress;
+        }
+        let created = match &mut self.current_pen {
+            Pen::Shaper(shaper) if matches!(event_result.progress, PenProgress::Finished) => {
+                std::mem::take(&mut shaper.created)
+            }
+            _ => Vec::new(),
+        };
         widget_flags |= wf | self.handle_pen_progress(event_result.progress, engine_view);
+        if !created.is_empty() {
+            widget_flags |= self.select_created_shapes(&created, engine_view);
+        }
 
         if !event_result.handled {
             let (propagate, wf) = self.handle_pen_event_global(event, now, engine_view);

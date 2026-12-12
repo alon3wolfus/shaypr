@@ -150,8 +150,14 @@ Turn on **Hold to Snap Shapes** in the canvas menu. Draw a line, circle, oval, r
 
 **Draw an arrow** in any direction.
 
-- **Two strokes.** Draw a straight shaft and lift. Draw a V with its point near either end of the shaft, like the `>` in `→`. Hold at the end of the second wing. The head snaps onto the shaft. Move before lifting to resize it. Undo removes the head and leaves the original line. Repeat at the other end for a double-headed arrow.
+- **Two strokes.** Draw a straight shaft and lift. If the line snapped, tap outside its selection first. Draw a V with its point near either end of the shaft, like the `>` in `→`. Hold at the end of the second wing. The head snaps onto the shaft. Move before lifting to resize it. Undo removes the head and leaves the original line. Tap outside, then repeat at the other end for a double-headed arrow.
 - **One stroke.** Draw the shaft to the tip, draw one wing, retrace to the tip and draw the second wing. Hold to snap. You can also start with the wings, return to the tip and draw the shaft out to the tail. For a precise arrow without a hold, choose the arrow in **Shaper → Options**.
+
+**Adjust a new shape.** Lift after snapping a stroke, or finish a shape with **Shaper**. Shaypr selects it automatically. Drag inside the box to move it, drag a square corner to resize it, or drag the round handle to rotate it. A separately snapped arrowhead and its shaft move together. Tap outside the box to return to your previous tool. Ordinary handwriting stays unselected.
+
+![A new line selected with four square resize handles and a round rotation handle](docs/screenshots/shape-selection.png)
+
+*In Advanced mode, choose Shaper and draw a line. When you release it, the handles appear immediately.*
 
 ### Format text, add checklists, and lay out tables
 
