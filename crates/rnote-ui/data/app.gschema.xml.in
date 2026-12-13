@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
   <schema id="@APP_ID@" path="@APP_IDPATH@">
+    <key name="last-export-folder" type="s">
+      <default>''</default>
+      <summary>Local folder used by the most recent successful export</summary>
+    </key>
     <key name="notebook-templates" type="a{ss}">
       <default>{}</default>
       <summary>Named notebook paper and layout settings</summary>

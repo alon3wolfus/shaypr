@@ -382,6 +382,12 @@ A successful save or a deliberate discard removes the copy. Very recent edits ca
 
 Open **Main Menu → Export…**. Choose where to save and inspect the preview and options before confirming.
 
+Each export starts in the last local folder where you successfully exported a file, even after changing notebooks or restarting Shaypr. Use the folder button to change it. If the folder has moved or is no longer writable, Shaypr tries the notebook’s folder, then the workspace. Cancelling or failing an export keeps the previous choice. **Save As** for native notebooks keeps its own location.
+
+![Markdown export starting in Field handouts #2 after reopening Shaypr](docs/screenshots/export-folder.png)
+
+*The previous export, Alder Pond.md, is already in this folder. Confirm the new filename and choose Save to export the typed text from Pond observations.*
+
 | Command | Result |
 | --- | --- |
 | **Export Document** | One SVG, PDF, or Xournal++ (`.xopp`) file. Fixed-size PDF pages use the configured physical paper size and include blank sheets. Choose page order when relevant. For editable handwriting interchange choose Xopp. Keep any referenced PDF background available when sharing. |

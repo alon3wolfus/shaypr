@@ -30,12 +30,21 @@ pub(crate) async fn export_typed_markdown(appwindow: &RnAppWindow, canvas: &RnCa
         .initial_name(&title)
         .modal(true)
         .build();
-    dialog.set_initial_folder(get_initial_folder_for_export(appwindow, canvas).as_ref());
-    if let Ok(file) = dialog.save_future(Some(appwindow)).await
-        && let Err(error) = crate::utils::create_replace_file_future(markdown.into_bytes(), &file).await
-    {
-        error!(?error, "Failed to export Markdown");
-        appwindow.overlays().dispatch_toast_error(&gettext("Could not export Markdown."));
+    dialog.set_initial_folder(
+        get_initial_folder_for_export(appwindow, canvas, None)
+            .await
+            .as_ref(),
+    );
+    if let Ok(file) = dialog.save_future(Some(appwindow)).await {
+        match crate::utils::create_replace_file_future(markdown.into_bytes(), &file).await {
+            Ok(()) => canvas.set_last_export_dir(file.parent()),
+            Err(error) => {
+                error!(?error, "Failed to export Markdown");
+                appwindow
+                    .overlays()
+                    .dispatch_toast_error(&gettext("Could not export Markdown."));
+            }
+        }
     }
 }
 
@@ -168,7 +177,7 @@ pub(crate) async fn dialog_export_doc_w_prefs(appwindow: &RnAppWindow, canvas: &
 
                 let doc_export_prefs = appwindow.engine_config().read().export_prefs.doc_export_prefs;
                 let filedialog =
-                    create_filedialog_export_doc(&appwindow, &canvas, &doc_export_prefs);
+                    create_filedialog_export_doc(&appwindow, &canvas, &doc_export_prefs).await;
                 match filedialog.save_future(Some(&appwindow)).await {
                     Ok(f) => {
                         if let Some(path_string) = f.path().map(|p| p.to_string_lossy().to_string()) {
@@ -361,7 +370,7 @@ pub(crate) async fn dialog_export_doc_w_prefs(appwindow: &RnAppWindow, canvas: &
     dialog.present(appwindow.root().as_ref());
 }
 
-fn create_filedialog_export_doc(
+async fn create_filedialog_export_doc(
     appwindow: &RnAppWindow,
     canvas: &RnCanvas,
     doc_export_prefs: &DocExportPrefs,
@@ -424,7 +433,11 @@ fn create_filedialog_export_doc(
 
     filedialog.set_default_filter(Some(&filter));
     filedialog.set_initial_name(Some(&file_name));
-    filedialog.set_initial_folder(get_initial_folder_for_export(appwindow, canvas).as_ref());
+    filedialog.set_initial_folder(
+        get_initial_folder_for_export(appwindow, canvas, None)
+            .await
+            .as_ref(),
+    );
 
     filedialog
 }
@@ -532,7 +545,7 @@ pub(crate) async fn dialog_export_doc_pages_w_prefs(appwindow: &RnAppWindow, can
                     &appwindow,
                     &canvas,
                     &doc_pages_export_prefs,
-                );
+                ).await;
                 match filedialog.select_folder_future(Some(&appwindow)).await {
                     Ok(f) => {
                         if let Some(path_string) = f.path().map(|p| p.to_string_lossy().to_string()) {
@@ -785,7 +798,7 @@ pub(crate) async fn dialog_export_doc_pages_w_prefs(appwindow: &RnAppWindow, can
     dialog.present(appwindow.root().as_ref());
 }
 
-fn create_filedialog_export_doc_pages(
+async fn create_filedialog_export_doc_pages(
     appwindow: &RnAppWindow,
     canvas: &RnCanvas,
     doc_pages_export_prefs: &DocPagesExportPrefs,
@@ -796,7 +809,11 @@ fn create_filedialog_export_doc_pages(
         .accept_label(gettext("Select"))
         .build();
 
-    filedialog.set_initial_folder(get_initial_folder_for_export(appwindow, canvas).as_ref());
+    filedialog.set_initial_folder(
+        get_initial_folder_for_export(appwindow, canvas, None)
+            .await
+            .as_ref(),
+    );
 
     let filter = FileFilter::new();
     // We always need to be able to select folders
@@ -936,7 +953,7 @@ pub(crate) async fn dialog_export_selection_w_prefs(appwindow: &RnAppWindow, can
                     &appwindow,
                     &canvas,
                     &selection_export_prefs,
-                );
+                ).await;
                 match filedialog.save_future(Some(&appwindow)).await {
                     Ok(f) => {
                         if let Some(path_string) = f.path().map(|p| p.to_string_lossy().to_string()) {
@@ -1157,32 +1174,52 @@ pub(crate) async fn dialog_export_selection_w_prefs(appwindow: &RnAppWindow, can
     dialog.present(appwindow.root().as_ref());
 }
 
-/// Returns (if possible) a "reasonable" folder for export operations
-/// concerning the specified `appwindow` and `canvas`. The main goal
-/// of this function is to provide a "good" initial folder for the
-/// file chooser dialog when a canvas is exported.
-///
-/// The following locations are checked:
-///
-/// 1. the last export directory of `canvas`
-/// 2. the parent directory of the output file of `canvas`
-/// 3. the directory shown in the sidebar of the window
-///
-/// The first available will be returned.
-fn get_initial_folder_for_export(appwindow: &RnAppWindow, canvas: &RnCanvas) -> Option<gio::File> {
-    canvas
-        .last_export_dir()
-        .or_else(|| canvas.output_file().and_then(|p| p.parent()))
-        .or_else(|| {
-            appwindow
-                .sidebar()
-                .workspacebrowser()
-                .dir_list_dir()
-                .map(gio::File::for_path)
-        })
+/// Follow the last completed export across tabs and restarts. A removed
+/// drive or a directory that has become read-only must not strand the picker.
+async fn get_initial_folder_for_export(
+    appwindow: &RnAppWindow,
+    canvas: &RnCanvas,
+    source: Option<gio::File>,
+) -> Option<gio::File> {
+    first_writable_folder([
+        canvas.last_export_dir(),
+        canvas.output_file().and_then(|file| file.parent()),
+        source,
+        appwindow
+            .sidebar()
+            .workspacebrowser()
+            .dir_list_dir()
+            .map(gio::File::for_path),
+    ])
+    .await
 }
 
-fn create_filedialog_export_selection(
+async fn first_writable_folder(
+    candidates: impl IntoIterator<Item = Option<gio::File>>,
+) -> Option<gio::File> {
+    for dir in candidates.into_iter().flatten() {
+        let Ok(info) = dir
+            .query_info_future(
+                "standard::type,access::can-write,access::can-execute",
+                gio::FileQueryInfoFlags::NONE,
+                glib::Priority::DEFAULT,
+            )
+            .await
+        else {
+            continue;
+        };
+        if info.file_type() == gio::FileType::Directory
+            && ["access::can-write", "access::can-execute"]
+                .iter()
+                .all(|key| !info.has_attribute(key) || info.boolean(key))
+        {
+            return Some(dir);
+        }
+    }
+    None
+}
+
+async fn create_filedialog_export_selection(
     appwindow: &RnAppWindow,
     canvas: &RnCanvas,
     selection_export_prefs: &SelectionExportPrefs,
@@ -1193,7 +1230,11 @@ fn create_filedialog_export_selection(
         .accept_label(gettext("Select"))
         .build();
 
-    filedialog.set_initial_folder(get_initial_folder_for_export(appwindow, canvas).as_ref());
+    filedialog.set_initial_folder(
+        get_initial_folder_for_export(appwindow, canvas, None)
+            .await
+            .as_ref(),
+    );
 
     let filter = FileFilter::new();
     // note : mimetypes are not supported with the native file picker on windows
@@ -1286,7 +1327,11 @@ pub(crate) async fn filechooser_export_engine_state(appwindow: &RnAppWindow, can
         .initial_name(&initial_name)
         .build();
 
-    filedialog.set_initial_folder(get_initial_folder_for_export(appwindow, canvas).as_ref());
+    filedialog.set_initial_folder(
+        get_initial_folder_for_export(appwindow, canvas, None)
+            .await
+            .as_ref(),
+    );
 
     match filedialog.save_future(Some(appwindow)).await {
         Ok(selected_file) => {
@@ -1347,7 +1392,11 @@ pub(crate) async fn filechooser_export_engine_config(appwindow: &RnAppWindow, ca
         .initial_name(&initial_name)
         .build();
 
-    filedialog.set_initial_folder(get_initial_folder_for_export(appwindow, canvas).as_ref());
+    filedialog.set_initial_folder(
+        get_initial_folder_for_export(appwindow, canvas, None)
+            .await
+            .as_ref(),
+    );
 
     match filedialog.save_future(Some(appwindow)).await {
         Ok(selected_file) => {
@@ -1394,7 +1443,8 @@ pub(crate) async fn dialog_export_over_original_pdf(window: crate::RnAppWindow) 
             .initial_name("Annotated.pdf")
             .modal(true)
             .build();
-        picker.set_initial_folder(original.parent().as_ref());
+        let folder = get_initial_folder_for_export(&window, &canvas, original.parent()).await;
+        picker.set_initial_folder(folder.as_ref());
         let Ok(output) = picker.save_future(Some(&window)).await else { return Ok::<_, anyhow::Error>(()); };
         if !output.basename().and_then(|name| name.extension().map(|ext| ext.eq_ignore_ascii_case("pdf"))).unwrap_or(false) {
             anyhow::bail!("Use a new filename ending in .pdf");
@@ -1406,9 +1456,41 @@ pub(crate) async fn dialog_export_over_original_pdf(window: crate::RnAppWindow) 
             return Err(error.into());
         }
         stream.close_future(glib::Priority::DEFAULT).await?;
+        canvas.set_last_export_dir(output.parent());
         Ok(())
     }.await;
     if let Err(error) = result {
         window.overlays().dispatch_toast_error(&format!("{} {error}", gettext("Could not export over the original PDF.")));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::first_writable_folder;
+    use gtk4::{gio, glib};
+    use std::fs;
+
+    #[test]
+    fn export_folder_follows_success_and_skips_missing_or_invalid_destinations() {
+        let work = tempfile::tempdir().unwrap();
+        let last = work.path().join("Class handouts #2");
+        let notebook = work.path().join("Notebooks");
+        fs::create_dir(&last).unwrap();
+        fs::create_dir(&notebook).unwrap();
+        let remembered = gio::File::for_path(&last);
+        let parent = gio::File::for_path(&notebook);
+        let choices = || [Some(remembered.clone()), Some(parent.clone()), None];
+        glib::MainContext::new().block_on(async {
+            assert_eq!(
+                first_writable_folder(choices()).await,
+                Some(remembered.clone())
+            );
+            fs::remove_dir(&last).unwrap();
+            assert_eq!(first_writable_folder(choices()).await, Some(parent.clone()));
+            fs::write(&last, b"not a directory").unwrap();
+            assert_eq!(first_writable_folder(choices()).await, Some(parent.clone()));
+            fs::remove_dir(&notebook).unwrap();
+            assert!(first_writable_folder(choices()).await.is_none());
+        });
     }
 }

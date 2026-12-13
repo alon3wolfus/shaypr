@@ -323,6 +323,7 @@ impl RnCanvas {
         let export_bytes_recv = self.engine_ref().export_doc_pages(export_prefs_override);
         let export_bytes = export_bytes_recv.await??;
 
+        anyhow::ensure!(!export_bytes.is_empty(), "There are no pages to export.");
         for (i, page_bytes) in export_bytes.into_iter().enumerate() {
             crate::utils::create_replace_file_future(
                 page_bytes,
@@ -347,9 +348,10 @@ impl RnCanvas {
     ) -> anyhow::Result<()> {
         let export_bytes = self.engine_ref().export_selection(export_prefs_override);
 
-        if let Some(export_bytes) = export_bytes.await?? {
-            crate::utils::create_replace_file_future(export_bytes, file).await?;
-        }
+        let Some(export_bytes) = export_bytes.await?? else {
+            anyhow::bail!("There is no selection to export.");
+        };
+        crate::utils::create_replace_file_future(export_bytes, file).await?;
 
         self.set_last_export_dir(file.parent());
 

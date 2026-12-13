@@ -898,12 +898,33 @@ impl RnCanvas {
         self.emit_by_name::<()>("invalidate-thumbnail", &[]);
     }
 
+    fn export_settings(&self) -> Option<gio::Settings> {
+        gio::Application::default()
+            .and_downcast::<crate::RnApp>()
+            .and_then(|app| app.app_settings())
+    }
+
     pub(crate) fn last_export_dir(&self) -> Option<gio::File> {
+        if let Some(settings) = self.export_settings() {
+            let uri = settings.string("last-export-folder");
+            return uri.starts_with("file:").then(|| gio::File::for_uri(&uri));
+        }
         self.imp().last_export_dir.borrow().clone()
     }
 
+    /// Called only after a complete export. Store a local URI so even folder
+    /// names with non-UTF8 bytes round-trip, without persisting remote credentials.
     pub(crate) fn set_last_export_dir(&self, dir: Option<gio::File>) {
-        self.imp().last_export_dir.replace(dir);
+        let Some(dir) = dir.filter(gio::File::is_native) else {
+            return;
+        };
+        if let Some(settings) = self.export_settings() {
+            if let Err(err) = settings.set_string("last-export-folder", &dir.uri()) {
+                warn!("Could not remember export directory: {err}");
+            }
+        } else {
+            self.imp().last_export_dir.replace(Some(dir));
+        }
     }
 
     pub(crate) fn canvas_layout_manager(&self) -> RnCanvasLayout {

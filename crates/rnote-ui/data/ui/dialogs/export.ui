@@ -90,6 +90,7 @@
                                     </child>
                                     <child>
                                       <object class="GtkButton" id="export_doc_export_file_button">
+                                        <property name="tooltip-text" translatable="yes">Choose export file</property>
                                         <property name="icon_name">folder-open-symbolic</property>
                                       </object>
                                     </child>
@@ -292,6 +293,7 @@ are cut into pages</property>
                                     </child>
                                     <child>
                                       <object class="GtkButton" id="export_doc_pages_export_dir_button">
+                                        <property name="tooltip-text" translatable="yes">Choose export folder</property>
                                         <property name="icon_name">folder-open-symbolic</property>
                                       </object>
                                     </child>
@@ -492,6 +494,7 @@ to the actual size on the document</property>
                                     </child>
                                     <child>
                                       <object class="GtkButton" id="export_selection_export_file_button">
+                                        <property name="tooltip-text" translatable="yes">Choose export file</property>
                                         <property name="icon_name">folder-open-symbolic</property>
                                       </object>
                                     </child>
