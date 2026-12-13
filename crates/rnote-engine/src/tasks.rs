@@ -1,10 +1,43 @@
 // Imports
 use anyhow::Context;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::Duration;
 use thiserror::Error;
 use tracing::error;
+
+// Cairo can be torn down by the system while detached Rayon workers are
+// still rendering a page. Count queued jobs too, before handing them to Rayon.
+static RENDERS: Mutex<usize> = Mutex::new(0);
+static IDLE: Condvar = Condvar::new();
+
+struct RenderGuard;
+
+impl Drop for RenderGuard {
+    fn drop(&mut self) {
+        let mut count = RENDERS.lock().unwrap();
+        *count -= 1;
+        if *count == 0 {
+            IDLE.notify_all();
+        }
+    }
+}
+
+/// Schedule detached rendering that does not wait for the UI thread.
+pub fn spawn_render(job: impl FnOnce() + Send + 'static) {
+    *RENDERS.lock().unwrap() += 1;
+    let guard = RenderGuard;
+    rayon::spawn(move || {
+        let _guard = guard;
+        job();
+    });
+}
+
+/// Call from the main thread once the UI has stopped scheduling new frames.
+pub fn finish_rendering() {
+    let count = RENDERS.lock().unwrap();
+    drop(IDLE.wait_while(count, |count| *count != 0).unwrap());
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum PeriodicTaskMsg {

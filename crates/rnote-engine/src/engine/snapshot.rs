@@ -291,6 +291,7 @@ mod pdf_history_checks {
         let before_undo = Instant::now();
         let _ = engine.undo(before_undo);
         let elapsed = before_undo.elapsed();
+        crate::tasks::finish_rendering();
         assert_eq!(engine.store.stroke_keys_unordered().len(), 80);
         eprintln!("Undo engine work (80-page synthetic PDF): {elapsed:?}");
     }

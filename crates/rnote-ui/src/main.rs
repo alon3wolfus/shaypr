@@ -93,7 +93,9 @@ fn main() -> glib::ExitCode {
             eprintln!("failed to setup custom css for windows, Err: {e:?}");
         }
     }
-    app.run()
+    let result = app.run();
+    rnote_engine::tasks::finish_rendering();
+    result
 }
 
 fn setup_tracing() -> anyhow::Result<()> {

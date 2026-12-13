@@ -16,5 +16,7 @@ extern crate nalgebra as na;
 extern crate parry2d_f64 as p2d;
 
 fn main() -> anyhow::Result<()> {
-    smol::block_on(async { cli::run().await })
+    let result = smol::block_on(async { cli::run().await });
+    rnote_engine::tasks::finish_rendering();
+    result
 }

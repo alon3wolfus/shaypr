@@ -197,8 +197,8 @@ impl StrokeStore {
             render_comp.state = RenderCompState::BusyRenderingInTask;
 
             // Spawn a new thread for image rendering
-            rayon::spawn(
-                move || match stroke.gen_images(viewport_extended, image_scale) {
+            crate::tasks::spawn_render(move || {
+                match stroke.gen_images(viewport_extended, image_scale) {
                     Ok(images) => {
                         tasks_tx.send(EngineTask::UpdateStrokeWithImages {
                             key,
@@ -211,8 +211,8 @@ impl StrokeStore {
                             "Generating images of stroke failed while regenerating stroke rendering, stroke key {key:?} , Err: {e:?}"
                         );
                     }
-                },
-            );
+                }
+            });
         }
     }
 
@@ -294,8 +294,8 @@ impl StrokeStore {
                 let stroke = stroke.clone();
 
                 // Spawn a new thread for image rendering
-                rayon::spawn(
-                    move || match stroke.gen_images(viewport_extended, image_scale) {
+                crate::tasks::spawn_render(move || {
+                    match stroke.gen_images(viewport_extended, image_scale) {
                         Ok(images) => {
                             tasks_tx.send(EngineTask::UpdateStrokeWithImages {
                                 key,
@@ -308,8 +308,8 @@ impl StrokeStore {
                                 "Generating stroke images failed stroke while regenerating rendering in viewport `{viewport:?}`, stroke key: {key:?}, Err: {e:?}"
                             );
                         }
-                    },
-                );
+                    }
+                });
             }
         }
     }

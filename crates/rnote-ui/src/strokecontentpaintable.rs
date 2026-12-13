@@ -475,7 +475,7 @@ impl StrokeContentPaintable {
             .paint_tasks_in_progress
             .set(self.imp().paint_tasks_in_progress.get() + 1);
 
-        rayon::spawn(move || {
+        rnote_engine::tasks::spawn_render(move || {
             if let Err(e) = tx.unbounded_send(imp::paint_content(
                 &stroke_content,
                 width,

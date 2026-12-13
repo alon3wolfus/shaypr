@@ -1035,7 +1035,7 @@ impl Engine {
         };
 
         let content = self.extract_thumbnail_content(na::vector![size as f64, size as f64]);
-        rayon::spawn(move || {
+        crate::tasks::spawn_render(move || {
             let result = || -> Result<Option<Vec<u8>>, anyhow::Error> {
                 let image_format = match export_format {
                     SelectionExportFormat::Svg => {
