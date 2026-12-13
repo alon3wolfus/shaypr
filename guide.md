@@ -16,6 +16,21 @@ Use this guide when you want the details of a tool, setting or file format. The 
 
 ## Install and launch
 
+### Install the Arch package
+
+For an up-to-date **x86-64 Arch Linux** system, download the [prebuilt package](https://github.com/alon3wolfus/shaypr/releases/download/v0.14.2-3/shaypr-0.14.2-3-x86_64.pkg.tar.zst) and [checksum](https://github.com/alon3wolfus/shaypr/releases/download/v0.14.2-3/shaypr-0.14.2-3-x86_64.pkg.tar.zst.sha256) to the same directory. Open a terminal there and run the following commands. The second command runs only if the checksum matches.
+
+```bash
+sha256sum -c shaypr-0.14.2-3-x86_64.pkg.tar.zst.sha256 &&
+sudo pacman -U ./shaypr-0.14.2-3-x86_64.pkg.tar.zst
+```
+
+Open **Shaypr** from the app menu, search in `rofi -show drun`, or run `/usr/bin/shaypr`. The package includes `/usr/bin/shaypr-cli`. To update, save your work, quit the app and repeat the steps with the new filenames from [Releases](https://github.com/alon3wolfus/shaypr/releases). These are individual package downloads. There is no signed pacman repository configured by this install.
+
+**Switching from the script?** You can keep using `./install.sh` for updates. If you switch, run `/usr/bin/shaypr` once to verify the package. A launcher in `~/.local/share/applications` can still open your local copy. Move `io.github.alon3wolfus.Shaypr.desktop` out of that folder if you want the app menu to use the system copy. Use your custom XDG data directory if you set one. Both installations use the same Shaypr settings. Keep your notebooks where they are.
+
+### Build from source
+
 Install the [native build prerequisites](BUILDING.md#install-shaypr-on-linux), including Rust, Meson, GTK 4, libadwaita, Python 3, and the distribution-specific development packages. Audio recording uses FFmpeg with PulseAudio or a compatible PipeWire Pulse server.
 
 ```bash
@@ -34,13 +49,7 @@ From a terminal use `~/.local/bin/shaypr`, optionally followed by a file path. T
 
 **Update in place.** Save your work, quit Shaypr, and rerun `./install.sh` from the updated checkout with the same prefix. Keep the [build cache](BUILDING.md#install-shaypr-on-linux) so the installer can reuse compiled dependencies even if you move or clone the checkout again. Your notebooks and settings stay in place. A first build, a cleared cache or a changed Rust toolchain can take longer.
 
-On Arch, run `makepkg -si` from the checkout root using the included [PKGBUILD](PKGBUILD). To build first and install later, run `makepkg`, then install the resulting archive. Use the exact filename reported by the build.
-
-```bash
-sudo pacman -U ./shaypr-0.14.2-2-x86_64.pkg.tar.zst
-```
-
-The checkout recipe builds your current sources. On 12 December 2026, [GitHub releases](https://github.com/alon3wolfus/shaypr/releases) listed no downloads and the [AUR package lookup](https://aur.archlinux.org/rpc/v5/info/shaypr) returned no `shaypr` entry. A hosted signed pacman repository could not be verified.
+For a locally built Arch package, run `makepkg -si` in the checkout or extracted source archive with the included [PKGBUILD](PKGBUILD). You can also run `makepkg` and install the resulting archive later with `sudo pacman -U` and the path to your package. See [Arch package builds](BUILDING.md#arch-package).
 
 ## Set up your writing hand
 
@@ -469,7 +478,7 @@ These produce a whole PDF, one PNG per page, an SVG of all strokes, and an image
 
 Open **Settings** from the main menu or the library. **General** controls autosave and its interval, scrollbars, e-paper mode, inertial touch scrolling, regular cursor, drawing cursor visibility, and drawing cursor shape. **Page Format** and **Document** configure the paper. **Button Shortcuts** assigns tool actions to the two stylus buttons, mouse secondary button, touch two-finger long press, Ctrl+Space, and four drawing-pad buttons. Choose a tool and the available switching behavior for the input you want to map.
 
-Use the main menu’s sidebar controls to put the notebook browser on the left or right. The side selection also changes handedness for automatic dock placement. Use **Color Scheme** in the main menu to follow system colors or choose light or dark. Open the canvas menu for grid position snapping, **Respect Borders When Pasting**, input toggles, page controls, and **Clear Document**. Use clipboard **Copy**, **Cut**, and **Paste** from the main menu, the context menu, or the usual shortcuts. The main menu also offers **New Window**, **New Notebook…**, **About Rnote**, **Donate**, and the developer menu, whose visual debugging and engine state/config exports support troubleshooting.
+Use the main menu’s sidebar controls to put the notebook browser on the left or right. The side selection also changes handedness for automatic dock placement. Use **Color Scheme** in the main menu to follow system colors or choose light or dark. Open the canvas menu for grid position snapping, **Respect Borders When Pasting**, input toggles, page controls, and **Clear Document**. Use clipboard **Copy**, **Cut**, and **Paste** from the main menu, the context menu, or the usual shortcuts. The main menu also offers **New Window**, **New Notebook…**, **About Shaypr**, **Donate to Rnote**, and the developer menu, whose visual debugging and engine state/config exports support troubleshooting.
 
 ![Settings general in Shaypr](docs/screenshots/settings-general.png)
 

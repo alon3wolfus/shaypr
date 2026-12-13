@@ -10,7 +10,7 @@ import sys
 SKIP_ROOT = {
     ".git", ".agents", ".aws", ".codex", "target", "tmp", "_mesonbuild",
     "src", "pkg", "rnote-upstream", "_flatpak_app", "_flatpak_repo",
-    "docs", "inspo",
+    "docs", "inspo", "dist",
 }
 # Meson writes this file with the installed app ID and its resource paths.
 GENERATED_CONFIG = Path("crates/rnote-ui/src/config.rs")

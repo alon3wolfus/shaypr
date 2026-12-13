@@ -120,13 +120,8 @@ flatpak run --command=rnote-cli com.github.flxzt.rnote help
 
 ## Screenshots
 
-![overview](./crates/rnote-ui/data/screenshots/overview.png)  
-![selection](./crates/rnote-ui/data/screenshots/selection.png)  
-![typewriter](./crates/rnote-ui/data/screenshots/typewriter.png)  
-![focus-mode](./crates/rnote-ui/data/screenshots/focus-mode.png)  
-![workspaces](./crates/rnote-ui/data/screenshots/workspaces.png)  
-![document-settings](./crates/rnote-ui/data/screenshots/document-settings.png)  
-![action-shortcuts](./crates/rnote-ui/data/screenshots/action-shortcuts.png)  
+See the [illustrated Shaypr guide](guide.md) for the current interface.
+The [original Rnote project](https://github.com/flxzt/rnote) maintains its own screenshots.
 
 ## Pitfalls & Known Issues
 

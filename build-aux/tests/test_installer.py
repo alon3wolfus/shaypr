@@ -78,6 +78,19 @@ class InstallerTests(unittest.TestCase):
         sync(moved, staged, self.cache)
         self.assertEqual((staged / "Cargo.toml").read_text(), "new")
 
+    def test_release_artifacts_and_private_references_stay_out_of_build(self):
+        source = self.root / "checkout"
+        source.mkdir()
+        for name in ("dist", "pkg", "src", "inspo", "docs"):
+            (source / name).mkdir()
+            (source / name / "sample").touch()
+        (source / "shaypr.pkg.tar.zst").touch()
+        (source / "shaypr.pkg.tar.zst.sha256").touch()
+        (source / "Cargo.lock").touch()
+        staged = self.root / "staged"
+        sync(source, staged, self.cache)
+        self.assertEqual(list(staged.iterdir()), [staged / "Cargo.lock"])
+
 
 if __name__ == "__main__":
     unittest.main()

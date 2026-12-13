@@ -63,6 +63,8 @@ if host_machine.system() != 'windows'
     message('Configuring appdata file')
 
     appdata_conf = configuration_data()
+    appdata_conf.set('APP_VERSION', version)
+    appdata_conf.set('CLI_NAME', cli_name)
     appdata_conf.set('APP_ID', app_id)
     appdata_conf.set('APP_NAME', app_name)
     appdata_conf.set('APP_NAME_CAPITALIZED', app_name_capitalized)
@@ -73,7 +75,7 @@ if host_machine.system() != 'windows'
     appdata_conf.set('APP_SUPPORT_URL', app_support_url)
     appdata_conf.set('APP_DONATE_URL', app_donate_url)
     appdata_file_in = configure_file(
-        input: 'app.metainfo.xml.in.in',
+        input: shaypr_install ? 'shaypr.metainfo.xml.in.in' : 'app.metainfo.xml.in.in',
         output: '@BASENAME@',
         configuration: appdata_conf,
     )

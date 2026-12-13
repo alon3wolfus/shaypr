@@ -321,6 +321,10 @@ For frequent local code changes, you can [enable Cargo’s incremental cache](ht
 
 ### Arch package
 
-On Arch Linux, run `makepkg -si` from the checkout root. To build without installing, run `makepkg`, then install the resulting archive with `sudo pacman -U ./shaypr-0.14.2-2-x86_64.pkg.tar.zst` on x86-64. This checkout-based recipe packages current source edits. A downloadable pacman repository can be hosted independently of the AUR using `repo-add` and a signed repository configured in `pacman.conf`.
+For a ready-to-install x86-64 build, follow the [Arch package instructions](guide.md#install-the-arch-package). The release includes a SHA-256 checksum for checking the download. It does not add a repository to `pacman.conf`.
+
+To package your own changes, install `base-devel` and use `makepkg -si` as a regular user from the directory containing [PKGBUILD](PKGBUILD). A checkout or the extracted GitHub source archive works. The recipe stages the build inputs, compiles the locked release profile and checks the desktop entry, settings schema and AppStream metadata.
+
+To build now and install later, run `makepkg`. Use `makepkg --packagelist` to see the output path. On x86-64 the installation command for this version is `sudo pacman -U ./shaypr-0.14.2-3-x86_64.pkg.tar.zst`. AArch64 needs its own native build. Audio recording needs FFmpeg and a PulseAudio server or PipeWire Pulse. Install `libpulse` for microphone selection.
 
 The installed application uses the `io.github.alon3wolfus.Shaypr` settings profile. Existing development and upstream Rnote preferences remain under their respective application IDs.

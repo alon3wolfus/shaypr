@@ -26,12 +26,13 @@ app_name = shaypr_install ? 'shaypr' : 'rnote'
 app_name_capitalized = 'Shaypr'
 cli_name = shaypr_install ? 'shaypr-cli' : 'rnote-cli'
 base_id = shaypr_install ? 'io.github.alon3wolfus.Shaypr' : 'com.github.flxzt.rnote'
-app_website = 'https://rnote.flxzt.net'
-app_repo_url = 'https://github.com/flxzt/rnote'
-app_issues_url = 'https://github.com/flxzt/rnote/issues'
-app_support_url = 'https://github.com/flxzt/rnote/discussions'
+app_repo_url = 'https://github.com/alon3wolfus/shaypr'
+app_website = app_repo_url
+app_issues_url = app_repo_url + '/issues'
+app_support_url = app_repo_url + '/blob/main/guide.md'
+# The donation action still supports the upstream Rnote project.
 app_donate_url = 'https://rnote.flxzt.net/donate/'
-app_author_name = 'Felix Zwettler'
+app_author_name = 'Shaypr and Rnote contributors'
 app_authors = run_command(
     'cat',
     meson.project_source_root() / 'AUTHORS',

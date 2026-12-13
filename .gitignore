@@ -13,3 +13,9 @@
 
 # Pinned reference checkout
 /rnote-upstream/
+
+# Local Arch package outputs
+/pkg/
+/src/
+/dist/
+/*.pkg.tar.*

@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>@APP_ID@</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name translatable="no">@APP_NAME_CAPITALIZED@</name>
+  <summary>Write by hand, sketch and annotate PDFs</summary>
+  <developer id="io.github.alon3wolfus">
+    <name translatable="no">@APP_AUTHOR_NAME@</name>
+  </developer>
+  <launchable type="desktop-id">@APP_ID@.desktop</launchable>
+  <description>
+    <p>Shaypr is a Linux notebook for handwriting, typed notes and sketches.
+    Choose separate sheets or a growing canvas, add diagrams and checklists,
+    and organize your notebooks in local folders.</p>
+    <p>Import documents from OneNote, Word and other formats. Mark up PDFs,
+    save editable .rnote files and export your work as PDF, images or Markdown.</p>
+    <p>Shaypr builds on Rnote by Felix Zwettler and its contributors.</p>
+  </description>
+  <categories>
+    <category>Graphics</category>
+    <category>Office</category>
+    <category>GTK</category>
+  </categories>
+  <screenshots>
+    <screenshot type="default">
+      <image type="source">https://raw.githubusercontent.com/alon3wolfus/shaypr/main/docs/screenshots/dark-dock.png</image>
+      <caption>Write, sketch and check off tasks on one page</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source">https://raw.githubusercontent.com/alon3wolfus/shaypr/main/docs/screenshots/library.png</image>
+      <caption>Browse notebooks with previews in the local library</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source">https://raw.githubusercontent.com/alon3wolfus/shaypr/main/docs/screenshots/new-notebook-layout.png</image>
+      <caption>Choose a layout for a new notebook</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source">https://raw.githubusercontent.com/alon3wolfus/shaypr/main/docs/screenshots/page-options.png</image>
+      <caption>Duplicate, reorder and remove pages</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source">https://raw.githubusercontent.com/alon3wolfus/shaypr/main/docs/screenshots/shape-selection.png</image>
+      <caption>Adjust a shape after snapping it into place</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source">https://raw.githubusercontent.com/alon3wolfus/shaypr/main/docs/screenshots/notebook-templates.png</image>
+      <caption>Start with a saved paper template</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source">https://raw.githubusercontent.com/alon3wolfus/shaypr/main/docs/screenshots/pdf-export-result.png</image>
+      <caption>Annotate an imported PDF</caption>
+    </screenshot>
+  </screenshots>
+  <recommends>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+    <control>tablet</control>
+    <display_length compare="ge">530</display_length>
+  </recommends>
+  <url type="homepage">@APP_WEBSITE@</url>
+  <url type="help">@APP_SUPPORT_URL@</url>
+  <url type="bugtracker">@APP_ISSUES_URL@</url>
+  <url type="vcs-browser">@APP_REPO_URL@</url>
+  <content_rating type="oars-1.0" />
+  <provides>
+    <binary>@APP_NAME@</binary>
+    <binary>@CLI_NAME@</binary>
+  </provides>
+  <releases>
+    <release version="@APP_VERSION@" date="2026-12-13">
+      <description>
+        <p>Use notebook templates, rearrange fixed-size sheets and recover unsaved drafts.
+        The writing desk supports adjustable shapes and two-finger navigation.</p>
+      </description>
+    </release>
+  </releases>
+</component>

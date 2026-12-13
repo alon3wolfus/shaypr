@@ -8,7 +8,14 @@ Shaypr is a handwriting and note-taking app for Linux. Sketch a diagram, type a 
 
 ## Install on Linux
 
-Install the [build dependencies for your distribution](BUILDING.md#install-shaypr-on-linux), then run these commands as your regular user.
+**Arch Linux on x86-64** · Download the [package](https://github.com/alon3wolfus/shaypr/releases/download/v0.14.2-3/shaypr-0.14.2-3-x86_64.pkg.tar.zst) and its [SHA-256 checksum](https://github.com/alon3wolfus/shaypr/releases/download/v0.14.2-3/shaypr-0.14.2-3-x86_64.pkg.tar.zst.sha256) into the same folder. Run these commands there to install without compiling.
+
+```bash
+sha256sum -c shaypr-0.14.2-3-x86_64.pkg.tar.zst.sha256 &&
+sudo pacman -U ./shaypr-0.14.2-3-x86_64.pkg.tar.zst
+```
+
+**Build from source** · Install the [build dependencies](BUILDING.md#install-shaypr-on-linux), then run these commands as your regular user.
 
 ```bash
 git clone https://github.com/alon3wolfus/shaypr.git
@@ -16,9 +23,7 @@ cd shaypr
 ./install.sh
 ```
 
-Open **Shaypr** from your app menu or search for it in `rofi -show drun`. You can also run `~/.local/bin/shaypr`.
-
-On **Arch Linux**, you can use `makepkg -si` from the checkout instead. See the [Arch installation instructions](guide.md#install-and-launch) if you already have a built package.
+Open **Shaypr** from your app menu or search for it in `rofi -show drun`. For `makepkg -si` and help switching install methods, see the [installation guide](guide.md#install-and-launch).
 
 ## Start your first notebook
 
@@ -30,7 +35,7 @@ On **Arch Linux**, you can use `makepkg -si` from the checkout instead. See the 
 
 ## Update an existing installation
 
-If you installed with `./install.sh`, save your notes, quit Shaypr and run these commands inside your checkout.
+Save your notes and quit Shaypr. For an Arch package, repeat the install steps with the [latest release](https://github.com/alon3wolfus/shaypr/releases/latest). If you used `./install.sh`, run these commands inside your checkout.
 
 ```bash
 git pull --ff-only
