@@ -75,9 +75,9 @@ Choose a layout and select **Create Notebook**. With a layout focused, use the a
 
 Set the size and orientation in **Settings → Page Format** and choose **Apply**. In **Settings → Document**, choose the layout, background, ruling and spacing. Select **Save as Template…**, give the paper a name and select **Save Template**. Reusing a name asks before replacing the saved settings.
 
-![Document settings with Save as Template below Document Layout](docs/screenshots/save-template.png)
+![Save as Template with the name Survey grid and a summary of the custom paper](docs/screenshots/save-template.png)
 
-*Save as Template uses the applied page format. Here it will save a fixed-size grid with 18 × 24 pixel spacing.*
+*Check the layout, ruling, orientation and paper dimensions above the name before saving.*
 
 Open **New Notebook → My Templates**, choose a row and select **Create Notebook**. You get a blank notebook with that paper and layout. The source ink, text, pages and attachments stay in the original. Use **Layouts** for a built-in choice. To remove a template, choose its trash icon and confirm **Delete Template**. Existing notebooks stay unchanged.
 
@@ -100,6 +100,12 @@ In **Simple**, choose **Pen**, **Marker** (highlighter), or **Erase**. Use the s
 ![Canvas menu in Shaypr](docs/screenshots/canvas-menu.png)
 
 *Open Page and view or press F9 for touch options, pen dock placement, and paper shortcuts.*
+
+Choose a quick color on the right of the dock. A ring marks the matching swatch. The floating controls let a little of the page show through while keeping tools and text solid. For opaque controls, turn on system high contrast or **Settings → General → Optimize for E-Paper Displays**. The latter also adjusts drawing behavior for e-paper screens.
+
+![Dark writing desk with an outlined blue quick color and a shoreline sketch on white paper](docs/screenshots/dark-dock.png)
+
+*Choose the dark Color Scheme in the main menu, then select the blue dot beside Redo. The next stroke uses blue. The notebook keeps its paper color.*
 
 In **Advanced**, choose a tool and explicitly open **Options**. Use the stroke and fill color controls where available, and the width control for the active drawing style. With a top dock, the color strip moves to the bottom so you can reach both.
 

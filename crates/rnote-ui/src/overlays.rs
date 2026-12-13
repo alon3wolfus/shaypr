@@ -18,6 +18,7 @@ mod imp {
     #[derive(Default, Debug, CompositeTemplate)]
     #[template(resource = "/com/github/flxzt/rnote/ui/overlays.ui")]
     pub(crate) struct RnOverlays {
+        pub(crate) contrast_handler: RefCell<Option<glib::SignalHandlerId>>,
         pub(crate) progresspulses_active: Cell<usize>,
         pub(crate) progresspulse_id: RefCell<Option<glib::SourceId>>,
 
@@ -64,6 +65,9 @@ mod imp {
         }
 
         fn dispose(&self) {
+            if let Some(id) = self.contrast_handler.take() {
+                adw::StyleManager::default().disconnect(id);
+            }
             self.dispose_template();
             while let Some(child) = self.obj().first_child() {
                 child.unparent();
@@ -161,8 +165,25 @@ impl RnOverlays {
         self.imp().penssidebar.get()
     }
 
+    pub(crate) fn refresh_toolbar_contrast(&self, appwindow: &RnAppWindow) {
+        if adw::StyleManager::default().is_high_contrast()
+            || appwindow.engine_config().read().optimize_epd
+        {
+            self.add_css_class("solid-overlays");
+        } else {
+            self.remove_css_class("solid-overlays");
+        }
+    }
+
     pub(crate) fn init(&self, appwindow: &RnAppWindow) {
         let imp = self.imp();
+        self.refresh_toolbar_contrast(appwindow);
+        let handler = adw::StyleManager::default().connect_high_contrast_notify(clone!(
+            #[weak]
+            appwindow,
+            move |_| appwindow.overlays().refresh_toolbar_contrast(&appwindow)
+        ));
+        imp.contrast_handler.replace(Some(handler));
         let compact = &appwindow.imp().compact_header;
         for side in ["margin-start", "margin-end"] {
             compact.add_setter(&*imp.penpicker, side, Some(&6_i32.to_value()));

@@ -180,21 +180,45 @@ impl RnPenPicker {
         {
             let color = gtk4::gdk::RGBA::parse(hex).expect("valid palette color");
             let dot = gtk4::DrawingArea::builder()
-                .content_width(12)
-                .content_height(12)
+                .content_width(14)
+                .content_height(14)
                 .build();
-            dot.set_draw_func(move |_, context, width, height| {
+            dot.set_draw_func(move |dot, context, width, height| {
                 context.set_source_rgba(
-                    color.red().into(), color.green().into(), color.blue().into(), 1.0,
+                    color.red().into(),
+                    color.green().into(),
+                    color.blue().into(),
+                    1.0,
                 );
                 context.arc(
-                    f64::from(width) / 2.0, f64::from(height) / 2.0, 5.0, 0.0,
+                    f64::from(width) / 2.0,
+                    f64::from(height) / 2.0,
+                    5.5,
+                    0.0,
                     std::f64::consts::TAU,
                 );
-                let _ = context.fill();
+                let _ = context.fill_preserve();
+                // Keep dark ink distinguishable from the dock in dark themes.
+                let edge = dot.color();
+                context.set_source_rgba(
+                    edge.red().into(),
+                    edge.green().into(),
+                    edge.blue().into(),
+                    0.6,
+                );
+                context.set_line_width(1.0);
+                let _ = context.stroke();
             });
-            let button = gtk4::Button::builder().child(&dot).tooltip_text(label).build();
+            let button = ToggleButton::builder()
+                .child(&dot)
+                .tooltip_text(label)
+                .build();
             button.add_css_class("flat");
+            colors
+                .bind_property("stroke-color", &button, "active")
+                .transform_to(move |_, ink: gtk4::gdk::RGBA| Some(ink == color))
+                .sync_create()
+                .build();
             button.connect_clicked(clone!(#[weak] colors, move |_| colors.set_stroke_color(color)));
             imp.quick_colors.attach(&button, (index % 3) as i32, (index / 3) as i32, 1, 1);
         }

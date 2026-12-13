@@ -66,9 +66,9 @@ Physical Latitude verification is tracked in [tests.md](tests.md#device-checks).
 - [x] Add close two-finger navigation in Write, improve automatic arrow and rectangle recognition, and keep audio playback in Links & Files. Track physical retests in [Device checks](tests.md#device-checks).
 - [x] Select newly snapped shapes and finished Shaper objects for immediate movement, resizing and rotation. Return to the previous tool when dismissed.
 
-## Deferred user-requested improvements
+## User-requested improvements
 
-Start with in-notebook search and quick page navigation. These address long notebooks using the typed text and page list Shaypr already stores.
+Items 4, 5, 9, 10 and 11 are implemented. The other six are deferred.
 
 1. [ ] **Find inside the open notebook.** Search typed text with Ctrl+F, show match context, and move between results without changing ink or text. Add search within PDF backgrounds in a follow-up. [Rnote text search request](https://github.com/flxzt/rnote/issues/224) · [Xournal++ PDF search](https://xournalpp.github.io/guide/pdfs/)
 2. [ ] **Jump directly to a page.** Accept a page number from the Pages menu and a keyboard shortcut so a long document can be navigated without scrolling the list. [Xournal++ page navigation](https://xournalpp.github.io/guide/pdfs/)
@@ -80,8 +80,7 @@ Start with in-notebook search and quick page navigation. These address long note
 8. [ ] **Select and highlight actual PDF text.** Let users copy selectable source text and apply highlights that align with the text and survive export. [PDF text selection request](https://github.com/xournalpp/xournalpp/issues/1745) · [PDF highlight export report](https://github.com/xournalpp/xournalpp/issues/6829)
 9. [x] **Named notebook templates.** Use Settings → Document → Save as Template to reuse page size, orientation, ruling and layout from New Notebook → My Templates. Replacing or deleting a template leaves existing notes intact. [Rnote canvas presets request](https://github.com/flxzt/rnote/issues/996)
 10. [x] **Remember the last export folder.** Share the last successful local destination across tabs and restarts. Fall back to the notebook folder if it becomes unavailable. Keep native Save As separate. [Xournal++ export-location request](https://github.com/xournalpp/xournalpp/issues/7937)
-
-- [ ] **Subtle desktop polish.** Try a small amount of translucency on the floating pen dock and other controls that overlap the canvas. Keep paper and document text opaque. Use native GTK spacing, quiet borders, and one accent. Check light and dark contrast and both window widths while writing under the dock.
+11. [x] **Subtle desktop polish.** Floating controls have a slightly translucent background, with outlined quick colors and an active swatch ring. Keep paper, ink and labels opaque. High contrast and e-paper modes use solid controls. Checked light and dark themes at 632 and 1280 pixels wide.
 
 ## Reference research
 

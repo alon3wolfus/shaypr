@@ -67,6 +67,7 @@ Use a disposable library with two notebooks, a nested folder, a photo, a selecta
 
 ## Preferences, accessibility, and diagnostics
 
+- [ ] In light and dark modes at narrow and wide widths, select Black, Blue, then Blue again. Check the active ring and edge on every quick swatch. Start a stroke outside the dock and continue underneath it. Move the dock and verify the whole stroke, unchanged paper color and legible labels. Test high contrast and Optimize for E-Paper Displays separately. Both should give solid toolbars, including after restart.
 - [ ] In **Settings → General**, change autosave and interval, scrollbars, e-paper, inertial scrolling, regular cursor and drawing cursor visibility/shape. Reopen preferences, then wait for an autosave and verify saved edits.
 - [ ] Change sidebar side, system/light/dark scheme and accent. Test dock placement, contrast and legibility at normal and narrow window sizes. Toggle pen sounds, Draw With Touch, Allow Multitouch and Block Pinch to Zoom.
 - [ ] In **Settings → Button Shortcuts**, assign tools and switching behaviors to mouse secondary, Ctrl+Space, both stylus buttons, two-finger long press and four drawing-pad buttons. Exercise physical controls on the matching hardware.

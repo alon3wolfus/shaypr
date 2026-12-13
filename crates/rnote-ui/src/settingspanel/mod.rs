@@ -621,6 +621,7 @@ impl RnSettingsPanel {
             move |row| {
                 let optimize_epd = row.is_active();
                 appwindow.engine_config().write().optimize_epd = optimize_epd;
+                appwindow.overlays().refresh_toolbar_contrast(&appwindow);
             }
         ));
 
