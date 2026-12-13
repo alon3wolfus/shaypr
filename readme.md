@@ -258,7 +258,7 @@ Use the workspace and file menus to open a folder in the file manager, create a 
 
 For a reordered or shortened PDF, export the notebook as a new PDF to keep your new order. **Export Annotations onto Original PDF** uses the original PDF’s page order and requires every source page exactly once.
 
-**Trim fixed-size paper.** **Remove Last Page** (**Ctrl+Shift+R**) removes the last sheet and its contents. The command is disabled on the only remaining sheet. **Resize Document to Fit Content** trims unused trailing sheets. Changing paper size or orientation leaves ink in place. Shorter paper can add sheets to fit the ink. Restoring the previous size drops the extra sheets once they are empty. Sheets you add with **Add Page** stay in the notebook.
+**Trim fixed-size paper.** **Remove Last Page** (**Ctrl+Shift+R**) removes the last sheet and its contents. The command is disabled on the only remaining sheet. **Resize Document to Fit Content** trims unused trailing sheets. It keeps pages with imported titles or embedded files, even if there’s no ink. Use **Undo** to restore trimmed sheets. Changing paper size or orientation leaves ink in place. Shorter paper can add sheets to fit the ink. Restoring the previous size drops the extra sheets once they are empty. Sheets you add with **Add Page** stay in the notebook.
 
 **Move around.** Use **Return to Origin Page** in the canvas menu to return to the start. The bottom bar offers **Zoom Out**, **Zoom In**, **Fit Width**, and **Toggle Focus Mode**. Reset zoom in the canvas menu or with **Ctrl+0**. With a mouse, hold Alt and drag to pan, use Ctrl+scroll to zoom, or hold Alt+Shift and drag to zoom.
 

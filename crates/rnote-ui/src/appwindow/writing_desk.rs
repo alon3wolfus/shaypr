@@ -249,11 +249,8 @@ impl RnAppWindow {
     pub(super) fn add_notebook_page(&self) {
         let Some(canvas) = self.active_tab_canvas() else { return };
         let (origin, flags) = canvas.engine_mut().append_notebook_page();
-        canvas.set_unsaved_changes(true);
-        canvas.set_empty(false);
         self.handle_widget_flags(flags, &canvas);
         Self::jump_to_page(&canvas, origin);
-        self.refresh_page_rail();
     }
 
     fn jump_to_page(canvas: &RnCanvas, position: na::Vector2<f64>) {

@@ -157,6 +157,27 @@ impl Engine {
         Some((target, flags))
     }
 
+    /// Explicit trim from the page menu. A sheet with a title or an embedded
+    /// file is not blank even when it has no ink or other rendered content.
+    pub fn trim_empty_pages(&mut self) -> WidgetFlags {
+        let Some(count) = self.document.fixed_page_count() else {
+            return WidgetFlags::default();
+        };
+        let before = PageState::capture(&self.document);
+        let titled = before.titles.iter().rposition(|title| !title.is_empty());
+        let attached = before.attachments.iter().map(|a| a.page).max();
+        let keep = titled
+            .max(attached)
+            .map_or(1, |page| page.saturating_add(1).min(count));
+
+        self.document.pages_before_reformat = None;
+        let mut flags = self.resize_to_include_content(keep);
+        if self.document.fixed_page_count() != Some(count) {
+            flags |= self.finish_page_edit(before);
+        }
+        flags
+    }
+
     pub(super) fn finish_page_edit(&mut self, before: PageState) -> WidgetFlags {
         let after = PageState::capture(&self.document);
         let mut flags = self.store.record_page_edit(before, after)
@@ -230,6 +251,38 @@ mod tests {
                 StrokeLayer::UserLayer(7)
             );
         }
+    }
+
+    #[test]
+    fn trimming_keeps_metadata_only_sheets_and_can_be_undone() {
+        let mut engine = Engine::default();
+        let _ = engine.set_doc_layout(Layout::FixedSize);
+        engine.document.height = 5. * engine.document.config.format.height();
+        engine.document.imported_page_titles = vec![String::new(), "Survey".into()];
+        engine
+            .document
+            .embedded_attachments
+            .push(EmbeddedAttachment {
+                page: 3,
+                name: "Logs.txt".into(),
+                data: "YWJj".into(),
+            });
+        assert!(engine.trim_empty_pages().store_modified);
+        assert_eq!(engine.document.fixed_page_count(), Some(4));
+        assert!(!engine.trim_empty_pages().store_modified);
+        let _ = engine.undo(Instant::now());
+        assert_eq!(engine.document.fixed_page_count(), Some(5));
+        let _ = engine.redo(Instant::now());
+        assert_eq!(engine.document.fixed_page_count(), Some(4));
+        assert_eq!(engine.document.embedded_attachments[0].page, 3);
+        let _ = engine.edit_page(3, PageEdit::Delete).unwrap();
+        assert!(engine.trim_empty_pages().store_modified);
+        assert_eq!(engine.document.fixed_page_count(), Some(2));
+        let _ = engine.undo(Instant::now());
+        let _ = engine.undo(Instant::now());
+        assert_eq!(engine.document.fixed_page_count(), Some(4));
+        assert_eq!(engine.document.imported_page_titles[1], "Survey");
+        assert_eq!(engine.document.embedded_attachments[0].page, 3);
     }
 
     #[test]

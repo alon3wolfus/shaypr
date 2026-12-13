@@ -726,6 +726,8 @@ impl Engine {
             .max(origin.y + size.y - self.document.y);
         let mut flags = self.update_rendering_current_viewport();
         flags.resize = true;
+        flags.refresh_ui = true;
+        flags.store_modified = true;
         (origin, flags)
     }
 

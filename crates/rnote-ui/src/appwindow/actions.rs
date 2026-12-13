@@ -797,10 +797,8 @@ impl RnAppWindow {
                 let Some(canvas) = appwindow.active_tab_canvas() else {
                     return;
                 };
-                let mut flags = canvas.engine_mut().doc_resize_to_fit_content();
-                flags.store_modified |= flags.resize;
+                let flags = canvas.engine_mut().trim_empty_pages();
                 appwindow.handle_widget_flags(flags, &canvas);
-                appwindow.refresh_page_rail();
             }
         ));
 
