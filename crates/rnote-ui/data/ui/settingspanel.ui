@@ -314,6 +314,18 @@ gets disabled.</property>
                       </object>
                     </child>
                     <child>
+                      <object class="AdwActionRow" id="save_template_row">
+                        <property name="title" translatable="yes">Save as Template…</property>
+                        <property name="subtitle" translatable="yes">Reuse this layout, applied page size and paper in New Notebook.</property>
+                        <property name="activatable">true</property>
+                        <child type="suffix">
+                          <object class="GtkImage">
+                            <property name="icon-name">list-add-symbolic</property>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
                       <object class="AdwSwitchRow" id="doc_show_format_borders_row">
                         <property name="title" translatable="yes">Show Format Borders</property>
                         <property name="subtitle" translatable="yes">Set whether the format borders are shown</property>

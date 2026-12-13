@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
   <schema id="@APP_ID@" path="@APP_IDPATH@">
+    <key name="notebook-templates" type="a{ss}">
+      <default>{}</default>
+      <summary>Named notebook paper and layout settings</summary>
+    </key>
     <key name="window-width" type="i">
       <default>-1</default>
       <summary>Default window width</summary>

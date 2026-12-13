@@ -38,8 +38,12 @@ crates/rnote-ui/src/app/mod.rs
 crates/rnote-ui/src/appwindow/actions.rs
 crates/rnote-ui/src/appwindow/imp.rs
 crates/rnote-ui/src/appwindow/mod.rs
+crates/rnote-ui/src/appwindow/new_notebook.rs
+crates/rnote-ui/src/appwindow/templates.rs
+crates/rnote-ui/src/appwindow/writing_desk.rs
 crates/rnote-ui/src/canvas/imexport.rs
 crates/rnote-ui/src/canvas/mod.rs
+crates/rnote-ui/src/canvas/recovery.rs
 crates/rnote-ui/src/canvaswrapper.rs
 crates/rnote-ui/src/dialogs/export.rs
 crates/rnote-ui/src/dialogs/import.rs

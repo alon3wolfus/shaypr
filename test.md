@@ -9,7 +9,7 @@ Use a disposable library with two notebooks, a nested folder, a photo, a selecta
 - [ ] On Arch, build and install with `makepkg -si`, then install a built archive with `pacman -U`. Open a native note from the file manager. Check desktop icon and MIME integration.
 - [ ] With fresh profiles try Skip, Open Existing Notebook, and full setup. Change name, accent, save folder and hand. Try Back in calibration and finish in both Simple and Advanced.
 - [ ] From the library, main menu, Quick Note, and Tab Overview, create a notebook. Verify the illustrated chooser, cancel without creating a tab, then accept each layout. Use the arrow keys to change the selected card, press Enter, save and reopen. Confirm the layout matches the selected card. Open two notes and confirm Quick Note preserves both.
-
+- [ ] Save a custom landscape grid from Settings → Document → Save as Template. Try an empty name, cancel and confirm a replacement, then restart. Pick it from My Templates among other presets. Compare size, DPI, orientation, layout and grid spacing. Expect a blank notebook. Cancel a deletion, delete the last template and verify existing notebooks are unchanged.
 - [ ] In a disposable profile, write in two untitled tabs and wait for a checkpoint. Simulate an abrupt exit of only that test instance. Check the preview, choose Later for one and Restore for the other. Save the restored note with a new name and verify the saved original is unchanged. Restart and discard the remaining draft. Verify no prompt follows a normal save or intentional discard.
 
 ## Pages, paper, and view

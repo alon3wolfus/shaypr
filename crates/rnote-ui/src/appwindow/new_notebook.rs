@@ -6,7 +6,7 @@ use gtk4::{
     glib::{self, clone},
 };
 use rnote_engine::document::{
-    Layout,
+    DocumentConfig, Layout,
     background::PatternStyle,
     format::{MeasureUnit, Orientation, PredefinedFormat},
 };
@@ -34,10 +34,6 @@ impl RnAppWindow {
         content.set_margin_bottom(16);
         content.set_margin_start(16);
         content.set_margin_end(16);
-        let prompt = gtk4::Label::new(Some(&gettext("Choose a layout for this notebook.")));
-        prompt.set_xalign(0.0);
-        prompt.set_wrap(true);
-        content.append(&prompt);
         // Let the radio buttons receive keyboard focus directly. FlowBox
         // children otherwise take the arrow keys without selecting a layout.
         let choices = gtk4::Grid::builder()
@@ -111,7 +107,7 @@ impl RnAppWindow {
             choices.attach(&button, index % 2, index / 2, 1, 1);
             buttons.push((layout, button));
         }
-        content.append(&choices);
+        let templates = super::templates::TemplatePicker::append(self, &content, &choices);
 
         let buttons_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         buttons_row.set_halign(gtk4::Align::End);
@@ -148,7 +144,7 @@ impl RnAppWindow {
             #[weak] dialog,
             move |_| {
                 if let Some((layout, _)) = buttons.iter().find(|(_, button)| button.is_active()) {
-                    window.create_notebook(*layout);
+                    window.create_notebook(*layout, templates.selection());
                     dialog.close();
                 }
             }
@@ -166,7 +162,7 @@ impl RnAppWindow {
         dialog
     }
 
-    fn create_notebook(&self, layout: Layout) {
+    fn create_notebook(&self, layout: Layout, template: Option<DocumentConfig>) {
         self.overview().set_open(false);
         if let Some(action) = self.lookup_action("show-editor") {
             action.activate(None);
@@ -182,7 +178,9 @@ impl RnAppWindow {
 
         let mut engine = canvas.engine_mut();
         engine.document.config.layout = layout;
-        if layout == Layout::FixedSize {
+        if let Some(template) = template {
+            engine.document.config = template;
+        } else if layout == Layout::FixedSize {
             let config = &mut engine.document.config;
             let a4 = PredefinedFormat::A4.size_mm(Orientation::Portrait).expect("A4 has a standard size");
             let to_pixels = |mm| {

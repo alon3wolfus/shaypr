@@ -71,6 +71,20 @@ Choose a layout and select **Create Notebook**. With a layout focused, use the a
 
 *The blue outline and filled circle show the chosen layout. Here, Vertical scroll will give you a sheet that grows downward.*
 
+### Reuse your own paper
+
+Set the size and orientation in **Settings → Page Format** and choose **Apply**. In **Settings → Document**, choose the layout, background, ruling and spacing. Select **Save as Template…**, give the paper a name and select **Save Template**. Reusing a name asks before replacing the saved settings.
+
+![Document settings with Save as Template below Document Layout](docs/screenshots/save-template.png)
+
+*Save as Template uses the applied page format. Here it will save a fixed-size grid with 18 × 24 pixel spacing.*
+
+Open **New Notebook → My Templates**, choose a row and select **Create Notebook**. You get a blank notebook with that paper and layout. The source ink, text, pages and attachments stay in the original. Use **Layouts** for a built-in choice. To remove a template, choose its trash icon and confirm **Delete Template**. Existing notebooks stay unchanged.
+
+![New Notebook with Survey grid selected in My Templates](docs/screenshots/notebook-templates.png)
+
+*My Templates appears once you save your first template. Each row shows the layout, ruling, orientation and paper dimensions.*
+
 ## Write and draw
 
 Use the top bar to return to the library, toggle the sidebar, open attachments, or save. When the editor is narrow, the palette, writing mode, tool mode and Settings move to the line below the title. Use **Write** to ink and **Navigate** to move around with touch. The canvas menu (**F9**) has independent controls for **Draw With Touch Input**, **Allow Multitouch**, **Block Pinch to Zoom**, and **Pen Sounds**. Try panning and pinching in Navigate with the relevant gesture settings enabled.

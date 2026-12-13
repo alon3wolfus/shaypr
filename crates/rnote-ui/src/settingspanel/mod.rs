@@ -93,6 +93,8 @@ mod imp {
         #[template_child]
         pub(crate) doc_preferences_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
+        pub(crate) save_template_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
         pub(crate) doc_save_preset_button: TemplateChild<Button>,
         #[template_child]
         pub(crate) doc_restore_preset_button: TemplateChild<Button>,
@@ -762,6 +764,15 @@ impl RnSettingsPanel {
     fn setup_doc(&self, appwindow: &RnAppWindow) {
         let imp = self.imp();
 
+        imp.save_template_row.set_sensitive(appwindow.app().app_settings().is_some());
+        imp.save_template_row.connect_activated(clone!(
+            #[weak] appwindow,
+            move |_| {
+                glib::spawn_future_local(async move {
+                    appwindow.save_notebook_template().await;
+                });
+            }
+        ));
         imp.doc_save_preset_button.get().connect_clicked(clone!(
             #[weak]
             appwindow,

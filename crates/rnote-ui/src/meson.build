@@ -49,6 +49,7 @@ rnote_ui_sources = files(
     'appwindow/import_text.py',
     'appwindow/writing_desk.rs',
     'appwindow/table.rs',
+    'appwindow/templates.rs',
     'appwindow/appsettings.rs',
     'appwindow/imp.rs',
     'appwindow/mod.rs',

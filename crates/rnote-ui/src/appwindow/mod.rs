@@ -6,6 +6,7 @@ mod document_import;
 mod imp;
 mod new_notebook;
 mod table;
+mod templates;
 mod writing_desk;
 
 // Imports
