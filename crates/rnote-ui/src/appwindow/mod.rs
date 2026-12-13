@@ -472,6 +472,11 @@ impl RnAppWindow {
         }
         if widget_flags.refresh_ui {
             self.refresh_ui();
+            // Reordering sheets can change titles and attachments without
+            // changing the position list. Rebuild it on Undo and Redo too.
+            if widget_flags.resize && self.active_tab_canvas().as_ref() == Some(canvas) {
+                self.refresh_page_rail();
+            }
         }
         if widget_flags.store_modified {
             canvas.set_unsaved_changes(true);

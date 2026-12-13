@@ -205,18 +205,6 @@ impl Document {
         true
     }
 
-    /// Removes a page when in fixed-size layout and the size is not the last page.
-    ///
-    /// Returns false when not in fixed-size layout.
-    pub(crate) fn remove_page_fixed_size(&mut self) -> bool {
-        let Some(count) = self.fixed_page_count().filter(|&count| count > 1) else {
-            return false;
-        };
-        self.height = (count - 1) as f64 * self.config.format.height();
-        self.pages_before_reformat = self.pages_before_reformat.filter(|&n| n < count - 1);
-        true
-    }
-
     /// Returns true if a resize happened.
     #[must_use = "Determines if the resize flag should be set"]
     fn resize_doc_fixed_size_layout(&mut self, store: &StrokeStore, minimum_pages: usize) -> bool {

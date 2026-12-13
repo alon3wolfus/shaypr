@@ -230,7 +230,15 @@ Use the workspace and file menus to open a folder in the file manager, create a 
 
 **Find a page.** Select a row in the sidebar or the bottom **Pages** menu. Imported OneNote page titles appear here, with a save button for each embedded file. Growing layouts show occupied sheets and explicitly added sheets. Adding one starts a blank sheet below the lowest occupied row and keeps your current layout.
 
-**Trim fixed-size paper.** **Remove Page** (**Ctrl+Shift+R**) removes the last sheet and its contents. The command is disabled on the only remaining sheet. **Resize Document to Fit Content** trims unused trailing sheets. Changing paper size or orientation leaves ink in place. Shorter paper can add sheets to fit the ink. Restoring the previous size drops the extra sheets once they are empty. Sheets you add with **Add Page** stay in the notebook.
+**Organize fixed-size pages.** Open **⋮** beside a page in the sidebar or bottom **Pages** menu. Choose **Move Up** or **Move Down**. With three or more sheets, enter a destination number and choose **Move to Page**. **Duplicate Page** inserts a copy immediately after the original. **Delete Page** removes that sheet and its contents, keeping at least one sheet. Use **Ctrl+Z** to undo a page edit and **Ctrl+Shift+Z** to redo it.
+
+![Page menu with move controls, Duplicate Page and Delete Page](docs/screenshots/page-options.png)
+
+*In a fixed-size notebook, open the menu on the sheet you want to change. Ink, text, images, imported titles and embedded files travel with it. A stroke crossing a page break follows the sheet containing its center.*
+
+For a reordered or shortened PDF, export the notebook as a new PDF to keep your new order. **Export Annotations onto Original PDF** uses the original PDF’s page order and requires every source page exactly once.
+
+**Trim fixed-size paper.** **Remove Last Page** (**Ctrl+Shift+R**) removes the last sheet and its contents. The command is disabled on the only remaining sheet. **Resize Document to Fit Content** trims unused trailing sheets. Changing paper size or orientation leaves ink in place. Shorter paper can add sheets to fit the ink. Restoring the previous size drops the extra sheets once they are empty. Sheets you add with **Add Page** stay in the notebook.
 
 **Move around.** Use **Return to Origin Page** in the canvas menu to return to the start. The bottom bar offers **Zoom Out**, **Zoom In**, **Fit Width**, and **Toggle Focus Mode**. Reset zoom in the canvas menu or with **Ctrl+0**. With a mouse, hold Alt and drag to pan, use Ctrl+scroll to zoom, or hold Alt+Shift and drag to zoom.
 
@@ -427,7 +435,7 @@ Open **Keyboard Shortcuts** in the main menu or press **Ctrl+?** for the full li
 | Bold / Italic / Underline | Ctrl+B / Ctrl+I / Ctrl+U |
 | Clear Document with confirmation | Ctrl+L |
 | Brush / Shaper / Typewriter / Eraser / Selector / Tools | Ctrl+1 through Ctrl+6 |
-| Add page / Remove page / Snap Positions | Ctrl+Shift+A / Ctrl+Shift+R / Ctrl+Shift+P |
+| Add page / Remove last page / Snap Positions | Ctrl+Shift+A / Ctrl+Shift+R / Ctrl+Shift+P |
 | Zoom in / out / reset | Ctrl++ / Ctrl+− / Ctrl+0 |
 | Canvas menu / main menu / fullscreen | F9 / F10 / F11 |
 | New window / Quit | Ctrl+N / Ctrl+Q |

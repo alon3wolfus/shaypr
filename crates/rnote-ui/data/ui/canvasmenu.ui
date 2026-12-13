@@ -188,7 +188,7 @@
               <child>
                 <object class="GtkButton">
                   <property name="icon_name">remove-page-symbolic</property>
-                  <property name="tooltip_text" translatable="yes">Remove Page.
+                  <property name="tooltip_text" translatable="yes">Remove Last Page.
 Available in Fixed-Size Document Layout.</property>
                   <property name="action-name">win.remove-page-from-doc</property>
                   <property name="hexpand">true</property>

@@ -778,12 +778,14 @@ impl RnAppWindow {
                 let Some(canvas) = appwindow.active_tab_canvas() else {
                     return;
                 };
-                let widget_flags = canvas.engine_mut().doc_remove_page_fixed_size();
-                if widget_flags.resize {
-                    canvas.set_unsaved_changes(true);
+                let count = canvas.engine_ref().document.fixed_page_count();
+                if let Some(count) = count {
+                    appwindow.edit_notebook_page(
+                        &canvas,
+                        count - 1,
+                        rnote_engine::engine::pages::PageEdit::Delete,
+                    );
                 }
-                appwindow.handle_widget_flags(widget_flags, &canvas);
-                appwindow.refresh_page_rail();
             }
         ));
 

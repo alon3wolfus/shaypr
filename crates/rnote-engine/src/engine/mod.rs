@@ -4,6 +4,7 @@ pub mod config;
 pub mod export;
 pub mod import;
 pub mod onenote;
+pub mod pages;
 pub mod pdf_overlay;
 pub mod rendering;
 pub mod snapshot;
@@ -368,7 +369,7 @@ impl Engine {
 
     /// Undo the latest changes.
     pub fn undo(&mut self, now: Instant) -> WidgetFlags {
-        self.store.undo(now)
+        self.store.undo(now, &mut self.document)
             | self.doc_resize_autoexpand()
             | self.current_pen_update_state()
             | self.update_rendering_current_viewport()
@@ -376,7 +377,7 @@ impl Engine {
 
     /// Redo the latest changes.
     pub fn redo(&mut self, now: Instant) -> WidgetFlags {
-        self.store.redo(now)
+        self.store.redo(now, &mut self.document)
             | self.doc_resize_autoexpand()
             | self.current_pen_update_state()
             | self.update_rendering_current_viewport()
@@ -732,30 +733,21 @@ impl Engine {
     ///
     /// Document layout must be set to fixed-size.
     pub fn doc_add_page_fixed_size(&mut self) -> WidgetFlags {
-        let mut widget_flags = WidgetFlags::default();
-        if self.document.add_page_fixed_size() {
-            widget_flags |= self.update_rendering_current_viewport();
-            widget_flags.resize = true;
+        if self.document.fixed_page_count().is_none() {
+            return WidgetFlags::default();
         }
-        widget_flags
+        let before = pages::PageState::capture(&self.document);
+        self.document.add_page_fixed_size();
+        self.finish_page_edit(before)
     }
 
-    /// Remove a page from the document when in fixed size layout.
-    ///
-    /// Document layout must be set to fixed-size.
+    /// Keep the existing shortcut for removing the last sheet.
     pub fn doc_remove_page_fixed_size(&mut self) -> WidgetFlags {
-        let mut widget_flags = WidgetFlags::default();
-        if self.document.remove_page_fixed_size() {
-            self.store.set_trashed_keys(
-                &self
-                    .store
-                    .keys_below_y(self.document.y + self.document.height),
-                true,
-            );
-            widget_flags |= self.record(Instant::now()) | self.update_rendering_current_viewport();
-            widget_flags.resize = true;
-        }
-        widget_flags
+        self.document
+            .fixed_page_count()
+            .and_then(|count| self.edit_page(count - 1, pages::PageEdit::Delete))
+            .map(|(_, flags)| flags)
+            .unwrap_or_default()
     }
 
     /// Update the viewport offset of the camera, clamped to mins and maxs values depending on the document layout.

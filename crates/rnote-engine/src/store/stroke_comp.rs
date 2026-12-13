@@ -628,20 +628,6 @@ impl StrokeStore {
             .collect()
     }
 
-    /// Return all keys below the given `y`.
-    pub(crate) fn keys_below_y(&self, y: f64) -> Vec<StrokeKey> {
-        self.stroke_components
-            .iter()
-            .filter_map(|(key, stroke)| {
-                if stroke.bounds().mins[1] > y {
-                    Some(key)
-                } else {
-                    None
-                }
-            })
-            .collect::<Vec<StrokeKey>>()
-    }
-
     pub(crate) fn keys_between(
         &self,
         y_start: f64,

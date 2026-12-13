@@ -5,6 +5,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use gettextrs::gettext;
 use gtk4::{gio, glib, glib::clone};
 use rnote_compose::SplitOrder;
+use rnote_engine::engine::pages::PageEdit;
 
 #[derive(Debug, Default)]
 pub(super) struct PageList {
@@ -117,7 +118,9 @@ impl RnAppWindow {
 
         let pages = gtk4::MenuButton::builder()
             .label(gettext("Pages"))
-            .tooltip_text(gettext("Go to a page or save an embedded file"))
+            .tooltip_text(gettext(
+                "Go to a page, manage sheets or save an embedded file",
+            ))
             .build();
         pages.set_create_popup_func(clone!(
             #[weak(rename_to = window)] self,
@@ -263,6 +266,111 @@ impl RnAppWindow {
         canvas.emit_handle_widget_flags(flags);
     }
 
+    fn show_page_options(
+        &self,
+        button: &gtk4::MenuButton,
+        canvas: &RnCanvas,
+        index: usize,
+        count: usize,
+    ) {
+        let popover = gtk4::Popover::new();
+        let content = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+        let title = gtk4::Label::new(Some(&format!("{} {}", gettext("Page"), index + 1)));
+        title.add_css_class("heading");
+        title.set_margin_bottom(4);
+        content.append(&title);
+        let destination = gtk4::SpinButton::with_range(1., count as f64, 1.);
+        destination.set_numeric(true);
+        destination.set_value((index + 1) as f64);
+        destination.set_tooltip_text(Some(&gettext("New page number")));
+
+        let make_button = |label: &str, edit: Option<PageEdit>, enabled: bool| {
+            let control = gtk4::Button::with_label(label);
+            control.add_css_class("flat");
+            control.set_sensitive(enabled);
+            control.connect_clicked(clone!(
+                #[weak(rename_to = window)]
+                self,
+                #[weak]
+                canvas,
+                #[weak]
+                button,
+                #[strong]
+                destination,
+                move |_| {
+                    let edit = edit.unwrap_or_else(|| {
+                        destination.update();
+                        PageEdit::MoveTo((destination.value_as_int() - 1) as usize)
+                    });
+                    button.popdown();
+                    if let Some(outer) = button
+                        .ancestor(gtk4::Popover::static_type())
+                        .and_downcast::<gtk4::Popover>()
+                    {
+                        outer.popdown();
+                    }
+                    if window.active_tab_canvas().as_ref() == Some(&canvas)
+                        && canvas.engine_ref().document.fixed_page_count() == Some(count)
+                    {
+                        window.edit_notebook_page(&canvas, index, edit);
+                    }
+                }
+            ));
+            control
+        };
+        content.append(&make_button(
+            &gettext("Move Up"),
+            Some(PageEdit::MoveTo(index.saturating_sub(1))),
+            index > 0,
+        ));
+        content.append(&make_button(
+            &gettext("Move Down"),
+            Some(PageEdit::MoveTo(index + 1)),
+            index + 1 < count,
+        ));
+        if count > 2 {
+            let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+            destination.set_hexpand(true);
+            row.append(&destination);
+            row.append(&make_button(&gettext("Move to Page"), None, true));
+            content.append(&row);
+        }
+        content.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
+        content.append(&make_button(
+            &gettext("Duplicate Page"),
+            Some(PageEdit::Duplicate),
+            true,
+        ));
+        let delete = make_button(&gettext("Delete Page"), Some(PageEdit::Delete), count > 1);
+        delete.add_css_class("error");
+        if count == 1 {
+            delete.set_tooltip_text(Some(&gettext("A notebook needs at least one page")));
+        }
+        content.append(&delete);
+        popover.set_child(Some(&content));
+        button.set_popover(Some(&popover));
+    }
+
+    pub(super) fn edit_notebook_page(&self, canvas: &RnCanvas, index: usize, edit: PageEdit) {
+        let Some((target, flags)) = canvas.engine_mut().edit_page(index, edit) else {
+            return;
+        };
+        let origin = {
+            let engine = canvas.engine_ref();
+            let doc = &engine.document;
+            na::vector![doc.x, doc.y + target as f64 * doc.config.format.height()]
+        };
+        self.handle_widget_flags(flags, canvas);
+        Self::jump_to_page(canvas, origin);
+        if edit == PageEdit::Delete {
+            self.overlays()
+                .toast_overlay()
+                .add_toast(adw::Toast::new(&gettext(
+                    "Page deleted. Use Undo to restore it.",
+                )));
+        }
+    }
+
     fn page_list(&self) -> PageList {
         let mut list = PageList::default();
         let rows = list.rows.clone();
@@ -282,21 +390,49 @@ impl RnAppWindow {
         list.positions = PageList::positions(&canvas);
         let engine = canvas.engine_ref();
         let doc = &engine.document;
+        let fixed = doc.fixed_page_count();
         let titles = doc.imported_page_titles.clone();
         let attachments = doc.embedded_attachments.clone();
         drop(engine);
 
         for (index, &position) in list.positions.iter().enumerate() {
             let fallback = format!("{} {}", gettext("Page"), index + 1);
-            let full_title = titles.get(index).map_or(fallback.as_str(), String::as_str);
-            let title = full_title.split_once(" / ").map_or(full_title, |(_, page)| page);
+            let full_title = titles
+                .get(index)
+                .filter(|t| !t.is_empty())
+                .map_or(fallback.as_str(), String::as_str);
+            let title = full_title
+                .split_once(" / ")
+                .map_or(full_title, |(_, page)| page);
             let row = adw::ActionRow::builder()
                 .title(glib::markup_escape_text(title))
                 .title_lines(1)
                 .activatable(true)
                 .tooltip_text(full_title)
                 .build();
-            row.add_suffix(&gtk4::Image::from_icon_name("go-next-symbolic"));
+            if let Some(count) = fixed {
+                let more = gtk4::MenuButton::builder()
+                    .icon_name("view-more-symbolic")
+                    .valign(gtk4::Align::Center)
+                    .tooltip_text(format!(
+                        "{} {}",
+                        gettext("Page options for page"),
+                        index + 1
+                    ))
+                    .css_classes(["flat"])
+                    .build();
+                // Construct the controls on demand, including for long imported notebooks.
+                more.set_create_popup_func(clone!(
+                    #[weak(rename_to = window)]
+                    self,
+                    #[weak]
+                    canvas,
+                    move |button| window.show_page_options(button, &canvas, index, count)
+                ));
+                row.add_suffix(&more);
+            } else {
+                row.add_suffix(&gtk4::Image::from_icon_name("go-next-symbolic"));
+            }
             row.connect_activated(clone!(
                 #[weak(rename_to = window)]
                 self,

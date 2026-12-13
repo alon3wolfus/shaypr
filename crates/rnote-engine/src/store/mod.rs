@@ -16,7 +16,7 @@ pub use trash_comp::TrashComponent;
 // Imports
 use self::chrono_comp::StrokeLayer;
 use crate::WidgetFlags;
-use crate::engine::EngineSnapshot;
+use crate::engine::{EngineSnapshot, pages::PageState};
 use crate::strokes::Stroke;
 use rnote_compose::shapes::Shapeable;
 use serde::{Deserialize, Serialize};
@@ -41,6 +41,8 @@ pub struct HistoryEntry {
     pub chrono_components: Arc<SecondaryMap<StrokeKey, Arc<ChronoComponent>>>,
     #[serde(rename = "chrono_counter")]
     pub chrono_counter: u32,
+    #[serde(skip)]
+    page_edit: Option<Arc<(PageState, PageState)>>,
 }
 
 impl Default for HistoryEntry {
@@ -51,6 +53,7 @@ impl Default for HistoryEntry {
             chrono_components: Arc::new(SecondaryMap::new()),
 
             chrono_counter: 0,
+            page_edit: None,
         }
     }
 }
@@ -168,6 +171,7 @@ impl StrokeStore {
             trash_components: Arc::clone(&self.trash_components),
             chrono_components: Arc::clone(&self.chrono_components),
             chrono_counter: self.chrono_counter,
+            page_edit: None,
         }
     }
 
@@ -191,18 +195,28 @@ impl StrokeStore {
 
     /// Record the current state and save it in the history.
     pub(crate) fn record(&mut self, _now: Instant) -> WidgetFlags {
+        self.record_change(None)
+    }
+
+    pub(crate) fn record_page_edit(&mut self, before: PageState, after: PageState) -> WidgetFlags {
+        self.record_change(Some(Arc::new((before, after))))
+    }
+
+    fn record_change(&mut self, page_edit: Option<Arc<(PageState, PageState)>>) -> WidgetFlags {
         let mut widget_flags = WidgetFlags::default();
 
-        if self
-            .history
-            .back()
-            .map(|last| !self.eq_w_history_entry(last))
-            .unwrap_or(true)
+        if page_edit.is_some()
+            || self
+                .history
+                .get(self.live_index)
+                .map(|last| !self.eq_w_history_entry(last))
+                .unwrap_or(true)
         {
             // as soon as the current state is recorded, remove the future
             self.history.truncate(self.live_index + 1);
 
-            let current = self.create_history_entry();
+            let mut current = self.create_history_entry();
+            current.page_edit = page_edit;
             self.history.push_back(current);
             self.live_index += 1;
 
@@ -234,7 +248,8 @@ impl StrokeStore {
             // as soon as the current state is recorded, remove the future
             self.history.truncate(self.live_index + 1);
 
-            let current = self.create_history_entry();
+            let mut current = self.create_history_entry();
+            current.page_edit = self.history[self.live_index].page_edit.clone();
             self.history[self.live_index] = current;
         } else {
             debug!("State has not changed, no need to update history with current state.");
@@ -249,13 +264,18 @@ impl StrokeStore {
     /// Undo the latest changes.
     ///
     /// Should only be called from inside the engine undo wrapper function.
-    pub(crate) fn undo(&mut self, _now: Instant) -> WidgetFlags {
+    pub(crate) fn undo(&mut self, _now: Instant, document: &mut crate::Document) -> WidgetFlags {
         let mut widget_flags = WidgetFlags::default();
 
         if !self.can_undo() {
             return widget_flags;
         }
 
+        if let Some(edit) = &self.history[self.live_index].page_edit {
+            edit.0.restore(document);
+            widget_flags.resize = true;
+            widget_flags.refresh_ui = true;
+        }
         let prev = self.history[self.live_index - 1].clone();
         self.import_history_entry(prev);
         self.live_index -= 1;
@@ -270,13 +290,18 @@ impl StrokeStore {
     /// Redo the latest changes.
     ///
     /// Should only be called from inside the engine redo wrapper function.
-    pub(crate) fn redo(&mut self, _now: Instant) -> WidgetFlags {
+    pub(crate) fn redo(&mut self, _now: Instant, document: &mut crate::Document) -> WidgetFlags {
         let mut widget_flags = WidgetFlags::default();
 
         if !self.can_redo() {
             return widget_flags;
         }
 
+        if let Some(edit) = &self.history[self.live_index + 1].page_edit {
+            edit.1.restore(document);
+            widget_flags.resize = true;
+            widget_flags.refresh_ui = true;
+        }
         let next = self.history[self.live_index + 1].clone();
         self.import_history_entry(next);
         self.live_index += 1;
@@ -337,6 +362,12 @@ impl StrokeStore {
             .insert(key, RenderComponent::default());
 
         key
+    }
+
+    pub(crate) fn duplicate_stroke_in_layer(&mut self, key: StrokeKey) -> StrokeKey {
+        let stroke = (*self.stroke_components[key]).clone();
+        let layer = self.chrono_components.get(key).map(|c| c.layer);
+        self.insert_stroke(stroke, layer)
     }
 
     /// Permanently remove a stroke with the given key from the store.
