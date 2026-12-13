@@ -340,6 +340,20 @@ Use **Open** (**Ctrl+O**) for native notebooks and supported files. **Import Fil
 
 *Use the main menu to open, import, or save a notebook.*
 
+### Recover an unsaved notebook
+
+While an untitled tab has changes, Shaypr writes a private local recovery copy about every five seconds. It skips unchanged drafts. If the app stops unexpectedly, reopen Shaypr to see a timestamp and preview for each draft, newest first.
+
+![Shaypr offering a local draft with Restore, Discard and Later](docs/screenshots/recover-draft.png)
+
+- **Restore** opens the draft in an unsaved tab. Use **Save As** to choose a name and folder.
+- **Later** keeps the copy and asks again on the next launch.
+- **Discard** permanently deletes that draft’s recovery copy.
+
+A successful save or a deliberate discard removes the copy. Very recent edits can be lost before the next checkpoint. Keep saving your work normally. Linux stores these files under `$XDG_STATE_HOME/io.github.alon3wolfus.Shaypr/drafts` (usually `~/.local/state/io.github.alon3wolfus.Shaypr/drafts`). Files are private to your account and unencrypted.
+
+### Import documents and PDFs
+
 ![Document import in Shaypr](docs/screenshots/document-import.png)
 
 *After opening a DOCX file, edit the imported text with Typewriter and save a native copy.*

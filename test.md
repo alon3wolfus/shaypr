@@ -10,6 +10,8 @@ Use a disposable library with two notebooks, a nested folder, a photo, a selecta
 - [ ] With fresh profiles try Skip, Open Existing Notebook, and full setup. Change name, accent, save folder and hand. Try Back in calibration and finish in both Simple and Advanced.
 - [ ] From the library, main menu, Quick Note, and Tab Overview, create a notebook. Verify the illustrated chooser, cancel without creating a tab, then accept each layout. Use the arrow keys to change the selected card, press Enter, save and reopen. Confirm the layout matches the selected card. Open two notes and confirm Quick Note preserves both.
 
+- [ ] In a disposable profile, write in two untitled tabs and wait for a checkpoint. Simulate an abrupt exit of only that test instance. Check the preview, choose Later for one and Restore for the other. Save the restored note with a new name and verify the saved original is unchanged. Restart and discard the remaining draft. Verify no prompt follows a normal save or intentional discard.
+
 ## Pages, paper, and view
 
 - [ ] For A4 pages, Vertical scroll, Semi-infinite, and Infinite canvas, open the sidebar and press **Add Page** directly below Page 1 twice. Verify Page 2 and Page 3 appear immediately, the canvas jumps to each, and the layout stays selected. Write distinct marks on each page.

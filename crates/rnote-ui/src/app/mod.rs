@@ -24,6 +24,7 @@ mod imp {
     #[derive(Debug)]
     pub(crate) struct RnApp {
         pub(crate) app_settings: Option<gio::Settings>,
+        recovery_checked: std::cell::Cell<bool>,
     }
 
     impl Default for RnApp {
@@ -44,7 +45,10 @@ mod imp {
                 gio::Settings::new_full(&schema, None::<&gio::SettingsBackend>, None)
             });
 
-            Self { app_settings }
+            Self {
+                app_settings,
+                recovery_checked: std::cell::Cell::new(false),
+            }
         }
     }
 
@@ -295,16 +299,21 @@ mod imp {
                 super::touchsetup::present(&appwindow, settings);
             }
 
-            // Loading in input file in the first tab, if Some
-            if let Some(input_file) = input_file {
-                glib::spawn_future_local(clone!(
-                    #[weak]
-                    appwindow,
-                    async move {
+            // Open an explicitly requested file first. Recovered notebooks
+            // always remain unsaved drafts and never replace that file.
+            let check_drafts = !self.recovery_checked.replace(true);
+            glib::spawn_future_local(clone!(
+                #[weak]
+                appwindow,
+                async move {
+                    if let Some(input_file) = input_file {
                         appwindow.open_file_w_dialogs(input_file, None, false).await;
                     }
-                ));
-            }
+                    if check_drafts {
+                        appwindow.offer_draft_recovery().await;
+                    }
+                }
+            ));
         }
     }
 }

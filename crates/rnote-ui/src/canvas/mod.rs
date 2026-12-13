@@ -3,6 +3,7 @@ mod canvaslayout;
 pub(crate) mod imexport;
 mod input;
 mod multibrush;
+mod recovery;
 mod touch;
 
 // Re-exports
@@ -92,6 +93,7 @@ mod imp {
         pub(crate) output_file_expect_write: Cell<bool>,
         pub(crate) save_in_progress: Cell<bool>,
         pub(super) edited_during_save: Cell<bool>,
+        pub(super) draft: RefCell<Option<std::rc::Rc<recovery::Draft>>>,
         pub(crate) unsaved_changes: Cell<bool>,
         pub(crate) empty: Cell<bool>,
         pub(crate) touch_drawing: Cell<bool>,
@@ -194,6 +196,7 @@ mod imp {
                 output_file_expect_write: Cell::new(false),
                 save_in_progress: Cell::new(false),
                 edited_during_save: Cell::new(false),
+                draft: RefCell::new(None),
                 unsaved_changes: Cell::new(false),
                 empty: Cell::new(true),
                 touch_drawing: Cell::new(false),
@@ -798,6 +801,11 @@ impl RnCanvas {
     /// set to `None` or be replaced if set to `Some(...)`.
     pub(crate) fn set_output_file(&self, output_file: Option<gio::File>) {
         self.set_property("output-file", output_file.to_value());
+        if output_file.is_some() {
+            self.forget_draft();
+        } else if self.unsaved_changes() {
+            self.checkpoint_draft();
+        }
     }
 
     #[allow(unused)]
@@ -831,6 +839,11 @@ impl RnCanvas {
     pub(crate) fn set_unsaved_changes(&self, unsaved_changes: bool) {
         if unsaved_changes && self.imp().save_in_progress.get() {
             self.imp().edited_during_save.set(true);
+        }
+        if unsaved_changes {
+            self.checkpoint_draft();
+        } else {
+            self.forget_draft();
         }
         if self.imp().unsaved_changes.get() != unsaved_changes {
             self.set_property("unsaved-changes", unsaved_changes.to_value());

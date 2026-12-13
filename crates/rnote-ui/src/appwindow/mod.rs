@@ -450,6 +450,7 @@ impl RnAppWindow {
             .into_iter()
             .map(|p| p.child().downcast::<RnCanvasWrapper>().unwrap())
         {
+            tab.canvas().forget_draft();
             let _ = tab.canvas().engine_mut().set_active(false);
             tab.canvas()
                 .engine_ref()
@@ -706,6 +707,9 @@ impl RnAppWindow {
     ///
     /// Closes the given tab when confirm is true, else reverts so that close_tab_request() can be called again.
     pub(crate) fn close_tab_finish(&self, tab_page: &adw::TabPage, confirm: bool) {
+        if confirm && let Some(wrapper) = tab_page.child().downcast_ref::<RnCanvasWrapper>() {
+            wrapper.canvas().forget_draft();
+        }
         self.overlays()
             .tabview()
             .close_page_finish(tab_page, confirm);

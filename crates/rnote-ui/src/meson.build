@@ -58,6 +58,7 @@ rnote_ui_sources = files(
     'canvas/input.rs',
     'canvas/multibrush.rs',
     'canvas/mod.rs',
+    'canvas/recovery.rs',
     'canvas/touch.rs',
     'canvasmenu.rs',
     'canvaswrapper.rs',
