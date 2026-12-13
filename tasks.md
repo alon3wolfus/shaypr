@@ -54,7 +54,7 @@ Physical Latitude verification is tracked in [tests.md](tests.md#device-checks).
 
 ## User guide, notebook creation, and Linux updates
 
-- [x] Document the shipped workflows in [readme.md](readme.md) with screenshots from Shaypr.
+- [x] Keep the [quick start](readme.md) short and document all shipped workflows in the [illustrated guide](guide.md).
 - [x] Add **New Notebook** to the library, illustrate the four layouts, and show **Add Page** below the page list. Preserve blank sheets through save, reopen and PDF export in all four layouts.
 - [x] Reuse the installer build cache on repeat installs. Document the first build and update flow in [BUILDING.md](BUILDING.md#install-shaypr-on-linux).
 - [x] Triage the Apple Notes research in [redesign.md](redesign.md#proposed-future-actions-ranked-for-review).
